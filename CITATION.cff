@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "Cite the measured workload and the archive revision when referencing these results."
+title: "Qwen4 on 16 GB Apple Silicon"
+authors:
+  - name: "Qwen4 Apple Silicon project contributors"
+type: software
+version: "archive-1"

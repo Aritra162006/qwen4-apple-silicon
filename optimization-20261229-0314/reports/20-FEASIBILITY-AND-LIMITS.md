@@ -1,0 +1,4 @@
+# Feasibility
+119.339 ms per historical 32K interval versus 28.571 required. Even deleting the full nested 74.493 ms leaves 44.846 ms, or ~22.3 tok/s, if the rest stays fixed. Target requires another 16.275 ms outside that scope. Actual savings will depend on overlap.
+
+At the audit's ~3598 MiB/s scenario, sustained returned bytes must fit within 102.8 MiB for 35 tok/s and 143.9 MiB for 25 tok/s. The 32K 152.82 MiB/interval would require ~33% less volume for 35 at that rate, before accounting for serial work. The 64K volume is unknown. An unshared 281.25 MiB selection would need ~63.5% byte avoidance for 35. MTP changes that denominator. Neither the cache capacity required nor the machine ceiling is established. Use the measured traffic and wall scopes separately. There is no evidence for a particular mandatory cache size.

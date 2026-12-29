@@ -1,0 +1,2 @@
+# Decisions
+Keep the current installation. B3 v1 is rejected for slot corruption. Its obsolete generator scripts/metal.py must never be used for builds. B6 is the only current candidate source. Keep direct mode opt-in, default cache policy intact, and recheck output before throughput. Reject compression for these samples. Defer larger prefill buffers and endurance until a guarded small run survives. No assumption that macOS pressure level 1 alone suffices. Keep pressure, swap growth and disk gates unchanged.

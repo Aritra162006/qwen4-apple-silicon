@@ -1,0 +1,3 @@
+# Request history
+
+[MoE-Infinity](https://arxiv.org/pdf/2401.14361) compares request activation histories. The [public simulator](https://github.com/EfficientMoE/MoE-Infinity/blob/b2090f1d5b172201cb1353973d31ba597e672496/benchmarks/cache_simulator/policies.py) separates LRU, frequency, tracing and oracle policies. Audit 06 already reports promotion and harmful successor prefetch. Test decayed layer-local demand, protecting repeated decode selections from broad prefill scans. Reset counters across requests, preserve pinned slots and serve every miss. Historical mixed traces need verified boundaries before claiming request effects. Hold out complete requests, count late prefetches and unused reads, and never use future demand outside oracle bounds.

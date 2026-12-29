@@ -1,0 +1,6 @@
+# Transfer path
+Generic Metal tensor_set_async calls newBufferWithBytes on the staged piece, encodes a blit and commits it. It retains the source and external command until synchronization. Event recording creates a second signal command. This is in ggml-metal-context.m, called through ggml-metal.cpp and ggml-backend.cpp from the MoE reader. Unmapped and noneligible ranges retain fallback paths.
+
+B6 adds private qtransfer operations. Q_BATCH uses a page-aligned shared source, a pending-slot mask, retained tickets, completion waits before overwrite and a final flush. Q_DIRECT=1 with Q_BATCH=0 checks device, storage, tensor extent, alias and shared pointer before worker preads. A synchronized route-selection read precedes small fills. Other callers synchronize unless already fenced. Overlapping writes revert to ordered copies. CPU writes finish before dependent compute. This still requires live validation.
+
+Q_PROF logs reader and pool counters at teardown. An early cancellation can lose them. The audit 32K residual of ~32 ms/interval and 223.52 s prefill includes possible event recording, waits, dispatch and bookkeeping. No defensible individual attribution, GPU occupancy, destruction trace or instrumentation overhead yet. The measured microbenchmarks include I/O and barriers. They cannot be subtracted from the audit's nested timer.

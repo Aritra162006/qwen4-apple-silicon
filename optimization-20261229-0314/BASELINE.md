@@ -1,0 +1,6 @@
+# M4 baseline
+Mac16,1 • Apple M4 • 10 CPUs • 16 GiB • 16 KiB pages. Release AppleClang 21.0.0 native static Metal, embedded library. Clean b13759 tar SHA-256 4922a3461dc483466ccba950cdf961457a45e0c960b95571c36643ed0278b321. See results/builds.txt, scripts/build.sh and benchmarks/configs.jsonl. B0 production stayed in place. The supplied audit differs in llama-context.cpp, llama-moe-cache.cpp and server-context.cpp only. tests/check.py reconstructs those edits exactly. B2 is the existing audit executable copied for reference. No independent network re-verification of the tag.
+
+Model is the existing two-shard Ora 2.6 bpw, 23,388,860,896 bytes. No rewrite, re-quantization, expert skipping or template changes. Original audit identities apply, no fresh full weight hash. Verified 120 main projection records from actual headers. No session or weight files in export.
+
+B1 183 fresh prompt tokens, 257 output, first excluded, 256 / 33.409 s = 7.66 tok/s. TTFT 8.95 s, prefill 20.46 tok/s. 184/209 draft tokens accepted. Markers passed. SSE p50/p95 0.044/627.24 ms include burst effects. One run, 8K slot, 512 MiB, four compute and batch threads, MTP4 p-min 0.65. No evidence of a stable regression versus earlier runs with different headroom.

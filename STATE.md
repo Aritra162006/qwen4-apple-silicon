@@ -1,0 +1,16 @@
+# Current state • December 29
+Synthetic only. Keep data/projects empty until the user supplies a project. No retired copies. Baseline unchanged, Ora 2.6 bpw (23.39 GB, both verified) on llama.cpp b13759, single 16K slot. Read BENCHMARKS.md for measurements and README.md for commands. Do not repeat completed tiers.
+
+Baseline coding 11/11 assertions, 5.81 tok/s, median TTFT 10.178 s. Native tool passed. Cancellation warning resolved and live same-session ID recall verified. New live DeepSeek Harness synthetic read → edit → DONE, exact two-file comparison and four sandboxed Node checks passed, 255.099 s. Prefix reuse reduced fresh evaluation from 2617 to 140 and 51 tokens. LOCAL_TOOLS=edit, LOCAL_PREFIX=1 and LOCAL_PRESERVE=0 are optional. Localhost-only server sandbox tested via LOCAL_OFFLINE=1.
+
+16K through 128K populated recall 3/3 each. Stock 64K stopped at pressure 2. Disk KV option passed 64K and 128K without swap growth. 128K TTFT 1323 s, 156 GiB reads. No further scaling planned. LOCAL_BUDGET=1 uses template token counts. All four pruning bands tested separately. Live lower-load recovery passed across separate turns. Multi-hour stability unverified.
+
+Metal v0.2.1 requires a separate approximate 17.57 GB derivative for 15 mixed gate/up layers. Keep --adapt-every 0 to avoid signal 11. Request-level T1/T2/T3, T3 thinking with T1 final, tail prefill and same-depth cache reuse tested. Zero cross-depth reuse observed. LoopCD did not fix JS. DFlash draft verified and tested, 7.53–9.82 tok/s but 0/2 strict JSON for both Metal configurations. Experimental only. ./mac ask remains T1 with thinking selection.
+
+Latest synthetic integration, offline shell and recovery passed. ./mac sync-check corrected 180 ms audio lag in a generated scene with zero sampled RGB change. No real project, model vision or live production animation validation. No 30 tok/s result. Next real-world phases 7–8 await user-provided material. Extended live stability and end-to-end long-history compaction remain open. Do not load real projects without user direction.
+
+Default preserved. ./mac fast validated at 17.01 tok/s vs 5.81, median TTFT 2.8 s on the synthetic coding suite. 1 GiB expert cache and embedded MTP width 4. All 11 assertions, 3,000 extra inputs and one native tool probe passed. 1.5 GiB stopped on pressure. See BENCHMARKS.md before more trials. Defer performance work per user.
+
+Follow-up tests in docs/speed.md. Best single result 17.38 tok/s with draft minimum probability 0.65, too small a gain to change defaults. Fast passed live two-file refactor in 79.64 s with two reads and two edits. Keep both profiles. Follow original plan with synthetic tests only. See docs/problems.md before further optimization. Defer relocation to Documents/Local AI until requested.
+
+Phases 7–10 synthetic follow-up. Real agent fixed a measured 180 ms animation cue error with zero sampled RGB change. Bounded task excerpts and enforced tool-free turns added after empty summary and premature edit. Reduced 8K live history test passed recall after restart. Implementation exhausted the forced compaction step limit, then passed same-session Node checks after a further resume with normal Harness settings. See docs/validation.md, docs/problems.md and BENCHMARKS.md. No real-project or unattended soak claim.

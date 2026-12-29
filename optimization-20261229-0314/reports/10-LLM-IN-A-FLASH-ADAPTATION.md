@@ -1,0 +1,3 @@
+# Read layout
+
+[LLM in a Flash](https://arxiv.org/pdf/2312.11514) motivates temporal reuse and larger reads. Apply windowing to actual routed IDs. Match shard, tensor and exact expert span, pin until GPU completion. Merge only touching demanded spans within one file and a bounded staging allocation. Scatter by original index to preserve execution order. Gate, up and down are separate tensors, so consecutive expert numbers cannot establish three-way adjacency. Reject speculative neuron selection. Compare saved syscall cost against gap bytes divided by measured bandwidth plus scatter and queue delays, separately for dense prefill and sparse decode. No official Flash implementation verified here.
