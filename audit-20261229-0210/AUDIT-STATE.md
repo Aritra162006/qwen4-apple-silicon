@@ -1,0 +1,1 @@
+Checkpoint 2026-12-29 IST. Serial trials ended following repeated pressure stops. No installation or launcher changes. Keep experiments isolated. See failures.json, 15 and 16 before restarting. Scripts depend on the original project. No pending server work.

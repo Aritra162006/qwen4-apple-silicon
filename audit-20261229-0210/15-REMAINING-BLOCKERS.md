@@ -1,0 +1,5 @@
+# Remaining blockers
+
+Resource guards terminated the 64K tests and both smoke starts. A new trial needs demonstrably better headroom. Do not raise the guard. No registered project, system package, production change or weight download needed. The public source, sysctl, process sampling and Metal ran with scoped access. No privileged power collection. Xcode exists, but a full Metal trace was not obtained.
+
+Unfinished: matched historical coding replay with instrumentation, live recovery and summary validation, 64K qualification, repeated long runs, sustained soak, full real-project Harness edits and cancellation. Additional batch, adaptive MTP, KV quantization, CPU share, reader scheduling and new kernel experiments need safe comparable runs. The fixed-threshold baseline is not adaptive. No release candidate. Preserve existing launchers, local-only server, single heavy workload, shell sandbox, memory gates, checkpoints, explicit model download approval and animation limit. No need to relax protections.

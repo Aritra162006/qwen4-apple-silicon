@@ -1,0 +1,1 @@
+{"tag": "runs", "ttft": 11.409, "n": 123, "decode": 17.203, "tps": 7.15, "read_mib": 3895.4, "peak_mib": 2456, "swap": 0.0, "passed": 3, "total": 3, "same": false}

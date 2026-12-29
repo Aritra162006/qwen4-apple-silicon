@@ -1,0 +1,34 @@
+hw.memsize: 17179869184
+hw.model: Mac16,1
+hw.ncpu: 10
+machdep.cpu.brand_string: Apple M4
+vm.swapusage: total = 2048.00M  used = 903.44M  free = 1144.56M  (encrypted)
+kern.memorystatus_vm_pressure_level: 1
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     7552.
+Pages active:                                 331797.
+Pages inactive:                               328560.
+Pages speculative:                              2681.
+Pages throttled:                                   0.
+Pages wired down:                             154894.
+Pages purgeable:                               12678.
+"Translation faults":                     1583534658.
+Pages copy-on-write:                        21871768.
+Pages zero filled:                        1610279178.
+Pages reactivated:                         154617561.
+Pages purged:                               10177414.
+File-backed pages:                            263634.
+Anonymous pages:                              399404.
+Pages stored in compressor:                   409725.
+Pages occupied by compressor:                 182620.
+Decompressions:                             91473327.
+Compressions:                              107943249.
+Pageins:                                    98463705.
+Pageouts:                                     112885.
+Swapins:                                      237621.
+Swapouts:                                     430168.
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   414Gi    21Gi    96%    3.8M  216M    2%   /System/Volumes/Data
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded

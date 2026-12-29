@@ -1,0 +1,19 @@
+{
+  "audit": {
+    "src/llama-context.cpp": "54fcad39a13e7d0f8e0f30601fd4f114595cc5bec4d8b704ba3359a594430c3d",
+    "src/llama-moe-cache.cpp": "a62b6891ee5b06c55f3db4c48621f028fc7811ebeb7bc14bcdc9f2c743a5c484",
+    "ggml/src/ggml-metal/ggml-metal-context.m": "f536c300061e78f6861b7146ca05bc1adf394af17259f8866b67dd6a3e6d6738",
+    "ggml/src/ggml-metal/ggml-metal.cpp": "d49a37498738bafdb580b4b3dad537966973909f762f97b96e02e2dad38d2a2a",
+    "ggml/src/ggml-metal/ggml-metal-context.h": "9f2d9d91ecc54470a6b0d19109a55871cc362212bfe79ba7ea8d4a7798068b98",
+    "tools/server/server-context.cpp": "e79d69a8711471cd2017845fdfaa864dcf72d58db1a65c9d0b845ccb69aea9fc"
+  },
+  "B6": {
+    "src/llama-context.cpp": "b6bc9fd82e9b77aa269277b09bf9b461449c233db3aa8adc0929a97e138a517a",
+    "src/llama-moe-cache.cpp": "51eda91db88b2f1d6586a550e9a038b7a62997d6d81a5d42c44c73d98fa40ba7",
+    "ggml/include/qpool.h": "490f2ed79d34086cbd7b6866a73455567396998efc491453698908d4db6b55c4",
+    "ggml/src/ggml-metal/ggml-metal-context.m": "48da972f84458e23b960e3d86035e6c9e6858ed51202ff88d13bdda622c501a4",
+    "ggml/src/ggml-metal/ggml-metal.cpp": "2c28243a75fc32db2b019e3204f2c1beb57927dbdab6b989ea75cbe2ecdc539b",
+    "ggml/src/ggml-metal/ggml-metal-context.h": "b2319e6989ac4952378f61ba5f6fd4a1dc2df224a73ff3de63a01f46d72f2de4",
+    "tools/server/server-context.cpp": "5990b5c993547dda9192d4d87df8108a7ced66526cdd8e159c73ca0070395450"
+  }
+}

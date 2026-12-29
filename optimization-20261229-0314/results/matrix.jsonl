@@ -1,0 +1,14 @@
+{"label": "B1_upstream_set_async+ev+smap", "thr": 8, "mib": 152.62, "median_ms": 123.091, "min_ms": 122.814, "max_ms": 128.373, "eff_bw_mib_s": 1239.9}
+{"label": "B1_upstream_set_async+ev", "thr": 8, "mib": 152.62, "median_ms": 121.548, "min_ms": 118.605, "max_ms": 122.354, "eff_bw_mib_s": 1255.7}
+{"label": "B3_pool_batch1", "thr": 8, "mib": 152.62, "median_ms": 79.533, "min_ms": 78.783, "max_ms": 92.462, "eff_bw_mib_s": 1919.0}
+{"label": "B3_pool_batch4", "thr": 8, "mib": 152.62, "median_ms": 70.606, "min_ms": 70.537, "max_ms": 72.57, "eff_bw_mib_s": 2161.7}
+{"label": "B3_pool_batch16", "thr": 8, "mib": 152.62, "median_ms": 70.483, "min_ms": 69.122, "max_ms": 71.322, "eff_bw_mib_s": 2165.4}
+{"label": "B3_pool_batch32", "thr": 8, "mib": 152.62, "median_ms": 70.605, "min_ms": 70.062, "max_ms": 71.905, "eff_bw_mib_s": 2161.7}
+{"label": "B4_direct_to_bank", "thr": 4, "mib": 152.62, "median_ms": 58.361, "min_ms": 57.387, "max_ms": 59.271, "eff_bw_mib_s": 2615.2}
+{"label": "B4_direct_to_bank", "thr": 6, "mib": 152.62, "median_ms": 48.224, "min_ms": 47.772, "max_ms": 48.616, "eff_bw_mib_s": 3164.9}
+{"label": "B4_direct_to_bank", "thr": 8, "mib": 152.62, "median_ms": 46.543, "min_ms": 46.277, "max_ms": 46.768, "eff_bw_mib_s": 3279.2}
+{"label": "B4_direct_to_bank", "thr": 10, "mib": 152.62, "median_ms": 46.162, "min_ms": 45.915, "max_ms": 46.421, "eff_bw_mib_s": 3306.3}
+{"label": "B4_direct_to_bank", "thr": 12, "mib": 152.62, "median_ms": 46.338, "min_ms": 45.688, "max_ms": 46.65, "eff_bw_mib_s": 3293.7}
+{"label": "B4_direct_to_bank", "thr": 16, "mib": 152.62, "median_ms": 46.63, "min_ms": 46.054, "max_ms": 46.694, "eff_bw_mib_s": 3273.1}
+{"label": "B5_direct+40x_smap_memcpy", "thr": 8, "mib": 152.62, "median_ms": 46.24, "min_ms": 46.186, "max_ms": 46.687, "eff_bw_mib_s": 3300.7}
+{"label": "B5_direct+40x_smap_async", "thr": 8, "mib": 152.62, "median_ms": 48.617, "min_ms": 48.389, "max_ms": 49.609, "eff_bw_mib_s": 3139.4}

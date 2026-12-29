@@ -1,0 +1,32 @@
+Requested T1 using T1, thinking False
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 1, "handoff": false, "tools": 2, "tool_results": 0, "cache": false, "bytes": 12685}
+['read']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 2, "handoff": true, "tools": 0, "tool_results": 0, "cache": false, "bytes": 11918}
+['read', 'summary']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 3, "handoff": false, "tools": 2, "tool_results": 1, "cache": false, "bytes": 15911}
+['read', 'summary', 'read']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 4, "handoff": true, "tools": 0, "tool_results": 1, "cache": false, "bytes": 13981}
+['read', 'summary', 'read', 'summary']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 5, "handoff": false, "tools": 2, "tool_results": 1, "cache": false, "bytes": 20472}
+['read', 'summary', 'read', 'summary', 'read']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 6, "handoff": true, "tools": 0, "tool_results": 1, "cache": false, "bytes": 16216}
+['read', 'summary', 'read', 'summary', 'read', 'summary']
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 7, "handoff": false, "tools": 2, "tool_results": 1, "cache": false, "bytes": 18450}
+['read', 'summary', 'read', 'summary', 'read', 'summary', 'final']
+FIXTURE_OK
+Checkpoint 75a64a3ae3
+epochs 3 completed 3
+Requested T1 using T1, thinking False
+Context {'before': 2048, 'after': 2048, 'band': 0, 'output': 1536}
+{"step": 1, "handoff": false, "tools": 0, "tool_results": 1, "cache": false, "bytes": 18074}
+['read', 'summary', 'read', 'summary', 'read', 'summary', 'final', 'recall']
+FIXTURE_OK
+Checkpoint 75a64a3ae3
+epochs 3 completed 3

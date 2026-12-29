@@ -1,0 +1,7 @@
+# Recovery validation
+
+window.patch queries GET /props default_generation_settings.n_ctx (server-context.cpp get_res_props), caps at the client maximum and uses that value throughout fit. At 7,700 measured tokens on an 8,192 server, baseline grants 1,536 and experimental grants 364 after the 128 reserve. At 7,900 with 1,536 requested, the 256 minimum cannot fit. The patch checkpoints and refuses. Patch applies cleanly to the original files. Mocked token counts, no live Harness deployment.
+
+recovery.py and recovery.txt exercise a separate single-writer checkpoint prototype. Structured constraints, decisions, tasks, files, issues, session and tool results survive three replacements. Failed, blank or wrong-session summaries leave the previous record intact. Temp write, file fsync and rename protect against interruption before commit. A completed ID returns its saved result. A synthetic memory exception during a write leaves an ambiguous pending ID and blocks replay and compaction. This does not automatically reconcile a write whose effect preceded the crash. No directory fsync guarantee, semantic summary verification, multi-writer protection or proof of process-death recovery.
+
+Keep normal task budget independent from a bounded summary allowance. Checkpoint before dispatch, cap handoff input, preserve authoritative constraints separately, verify pending operations against pre/post hashes and only then resume. Require a real Harness restart, cancellation and tool-free recall over multiple compactions before claiming one-resume reliability.

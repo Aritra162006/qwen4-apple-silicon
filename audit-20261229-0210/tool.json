@@ -1,0 +1,1 @@
+{"time": 1798490956.766996, "model": "qwen4", "target": 0, "tool": true, "ok": true, "seconds": 8.94, "ttft": 7.10769641699153, "usage": {"completion_tokens": 27, "prompt_tokens": 173, "total_tokens": 200, "prompt_tokens_details": {"cached_tokens": 0}}, "reasoning_chars": 0, "tps": 9.719869619164292, "prompt_tps": 27.626329776616373, "swap_delta": 0.0}

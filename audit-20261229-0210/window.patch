@@ -1,0 +1,66 @@
+--- a/budget.py
++++ b/budget.py
+@@ -42,11 +42,13 @@
+     )
+ 
+ 
+-def fit(body, checkpoint, measure=count):
++def fit(body, checkpoint, measure=count, *, window=WINDOW):
++    if not 512 <= window <= WINDOW:
++        raise ValueError("Invalid window")
+     msgs = body["messages"]
+     before = measure(body)
+     previous = [m.get("content") for m in msgs if m.get("role") == "tool"]
+-    band = trim_tools(msgs, WINDOW, measured=before)
++    band = trim_tools(msgs, window, measured=before)
+     if band == 85:
+         checkpoint()
+     used = (
+@@ -55,7 +57,7 @@
+         else before
+     )
+     # Only elide older tool responses. Retain the role and call ID for the chat template.
+-    if used + body["max_tokens"] > WINDOW - 128:
++    if used + body["max_tokens"] > window - 128:
+         old = [m for m in msgs if m.get("role") == "tool"][:-2]
+         changed = False
+         for m in old:
+@@ -65,7 +67,7 @@
+                 changed = True
+         if changed:
+             used = measure(body)
+-    room = WINDOW - used - 128
++    room = window - used - 128
+     if room < min(256, body["max_tokens"]):
+         if band != 85:
+             checkpoint()
+@@ -74,3 +76,14 @@
+         )
+     body["max_tokens"] = min(body["max_tokens"], room)
+     return dict(before=before, after=used, band=band, output=body["max_tokens"])
++
++def active_window():
++    c = http.client.HTTPConnection("127.0.0.1", 19372, timeout=5)
++    try:
++        c.request("GET", "/props")
++        r = c.getresponse()
++        if r.status != 200:
++            raise ValueError("Server context unavailable")
++        return min(WINDOW, int(json.loads(r.read())["default_generation_settings"]["n_ctx"]))
++    finally:
++        c.close()
+--- a/agent.py
++++ b/agent.py
+@@ -307,9 +307,9 @@
+ 
+             restored = restore(d["messages"], self.server.prior_tasks)
+             if os.getenv("LOCAL_BUDGET") == "1":
+-                from budget import fit
+-
+-                metrics = fit(d, lambda: save(wd, "Context high water mark"))
++                from budget import fit, active_window
++
++                metrics = fit(d, lambda: save(wd, "Context high water mark"), window=active_window())
+                 print("Context", metrics, flush=True)
+             else:
+                 trim_tools(d["messages"])

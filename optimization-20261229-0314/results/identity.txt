@@ -1,0 +1,6 @@
+4922a3461dc483466ccba950cdf961457a45e0c960b95571c36643ed0278b321  ../audit-20261229-0210/source.tgz
+b98ac18a32c1f421253cdf26b304884469a9f40f585d1bab8579544ca3a3108f  ./work/llama13759/llama-b13759/llama-server
+Apple clang version 21.0.0 (clang-2100.5.3.3)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin

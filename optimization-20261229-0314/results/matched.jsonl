@@ -1,0 +1,16 @@
+{"trial":0,"mode":0,"bytes":157319168,"returned":165691392,"commands":1024,"ms":129.0520,"exact":512}
+{"trial":0,"mode":1,"bytes":157319168,"returned":165691392,"commands":512,"ms":91.3553,"exact":512}
+{"trial":0,"mode":16,"bytes":157319168,"returned":165691392,"commands":32,"ms":88.8816,"exact":512}
+{"trial":0,"mode":-1,"bytes":157319168,"returned":157319168,"commands":0,"ms":53.2666,"exact":512}
+{"trial":1,"mode":1,"bytes":157384704,"returned":165724160,"commands":512,"ms":94.0085,"exact":512}
+{"trial":1,"mode":16,"bytes":157384704,"returned":165724160,"commands":32,"ms":79.9384,"exact":512}
+{"trial":1,"mode":-1,"bytes":157384704,"returned":157384704,"commands":0,"ms":53.8240,"exact":512}
+{"trial":1,"mode":0,"bytes":157384704,"returned":165724160,"commands":1024,"ms":149.8917,"exact":512}
+{"trial":2,"mode":16,"bytes":157188096,"returned":165625856,"commands":32,"ms":92.4635,"exact":512}
+{"trial":2,"mode":-1,"bytes":157188096,"returned":157188096,"commands":0,"ms":54.2379,"exact":512}
+{"trial":2,"mode":0,"bytes":157188096,"returned":165625856,"commands":1024,"ms":127.1608,"exact":512}
+{"trial":2,"mode":1,"bytes":157188096,"returned":165625856,"commands":512,"ms":89.6620,"exact":512}
+{"trial":3,"mode":-1,"bytes":157220864,"returned":157220864,"commands":0,"ms":65.4078,"exact":512}
+{"trial":3,"mode":0,"bytes":157220864,"returned":165642240,"commands":1024,"ms":116.1310,"exact":512}
+{"trial":3,"mode":1,"bytes":157220864,"returned":165642240,"commands":512,"ms":99.6982,"exact":512}
+{"trial":3,"mode":16,"bytes":157220864,"returned":165642240,"commands":32,"ms":76.1075,"exact":512}

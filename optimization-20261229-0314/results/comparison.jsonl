@@ -1,0 +1,7 @@
+{"build": "B1", "batch": 0, "id": "speed-0-4-512-4-off-tiny-1798494417", "pressure": 1, "swap": 0.0, "footprint": 1893.6860656738281, "rss": 2885.0, "tps": 7.662543557234803, "ttft": 8.948506916989572, "read": 137.54644775390625, "prefill": 20.455779355692133, "same": true, "recall": true, "accepted": 184, "draft": 209, "p50": 0.044, "p95": 627.237}
+{"build": "B3", "batch": 16, "id": "speed-0-4-512-4-off-tiny-1798494526", "pressure": 1, "swap": 0.0, "footprint": 844.7361602783203, "rss": 1385.0625}
+{"build": "B3", "batch": 16, "id": "speed-0-4-512-4-off-tiny-1798494556", "pressure": 1, "swap": 0.0, "footprint": 1863.9193878173828, "rss": 2499.109375, "tps": 6.039662504956543, "ttft": 2.748467666999204, "read": 0.0994415283203125, "prefill": 66.65059282606526, "same": false, "recall": false, "accepted": 0, "draft": 1014, "p50": 143.24599999999998, "p95": 288.568}
+{"build": "B3", "batch": 16, "id": "speed-0-4-512-4-off-tiny-1798496770", "pressure": 2, "swap": 0.0, "footprint": 354.4074401855469, "rss": 578.609375}
+{"build": "B5", "batch": 0, "id": "speed-0-4-512-4-off-tiny-1798497055", "pressure": 2, "swap": 0.0, "footprint": 218.54788208007812, "rss": 301.171875}
+{"build": "B5", "batch": 0, "id": "speed-0-4-256-4-off-micro-small-1798533540", "pressure": 2, "swap": 0.0, "footprint": 1159.8511199951172, "rss": 1465.4375}
+{"build": "B6", "batch": 0, "id": "speed-0-4-256-0-off-micro-small-1798533789", "pressure": 2, "swap": 0.0, "footprint": 779.3444213867188, "rss": 2167.46875}

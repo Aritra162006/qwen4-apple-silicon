@@ -1,0 +1,25 @@
+{"records": 4560, "requests": 101949, "distinct": 7585, "median_gap": 1570.0, "adjacent_overlap": 0.08412883801315812, "layer_overlap": {"0": 0.34, "1": 0.4194, "2": 0.4238, "3": 0.5021, "4": 0.4106, "5": 0.4862, "6": 0.5676, "7": 0.5531, "8": 0.5163, "9": 0.4519, "10": 0.5658, "11": 0.5096, "12": 0.4734, "13": 0.4836, "14": 0.3968, "15": 0.5598, "16": 0.5292, "17": 0.521, "18": 0.4671, "19": 0.6191, "20": 0.6177, "21": 0.4985, "22": 0.4673, "23": 0.4874, "24": 0.571, "25": 0.4682, "26": 0.4594, "27": 0.5235, "28": 0.5023, "29": 0.4602, "30": 0.4775, "31": 0.4713, "32": 0.4458, "33": 0.4604, "34": 0.4037, "35": 0.4015, "36": 0.3917, "37": 0.4362, "38": 0.403, "39": 0.3762}, "hot": [[[3, 234], 114], [[16, 76], 111], [[7, 252], 110], [[6, 203], 107], [[15, 183], 106]]}
+{"cap": 512, "policy": "LRU", "hit": 0.0159, "GiB": 85.88, "evictions": 99770}
+{"cap": 512, "policy": "LFU", "hit": 0.3209, "GiB": 59.26, "evictions": 68653}
+{"cap": 512, "policy": "hybrid", "hit": 0.1002, "GiB": 78.41, "evictions": 91162}
+{"cap": 512, "policy": "layer", "hit": 0.1367, "GiB": 75.32, "evictions": 87451}
+{"cap": 512, "policy": "hot", "hit": 0.2353, "GiB": 66.69, "evictions": 77376}
+{"cap": 512, "policy": "adaptive", "hit": 0.2389, "GiB": 66.28, "evictions": 77015}
+{"cap": 512, "policy": "prefetch", "hit": 0.2245, "GiB": 126.02, "evictions": 146730}
+{"cap": 512, "policy": "MIN", "hit": 0.5241, "GiB": 41.42, "evictions": 47933}
+{"cap": 768, "policy": "LRU", "hit": 0.186, "GiB": 71.0, "evictions": 82110}
+{"cap": 768, "policy": "LFU", "hit": 0.4191, "GiB": 50.74, "evictions": 58345}
+{"cap": 768, "policy": "hybrid", "hit": 0.3377, "GiB": 57.71, "evictions": 66654}
+{"cap": 768, "policy": "layer", "hit": 0.2855, "GiB": 62.34, "evictions": 71999}
+{"cap": 768, "policy": "hot", "hit": 0.3312, "GiB": 58.35, "evictions": 67304}
+{"cap": 768, "policy": "adaptive", "hit": 0.3538, "GiB": 56.29, "evictions": 65016}
+{"cap": 768, "policy": "prefetch", "hit": 0.2545, "GiB": 126.98, "evictions": 147579}
+{"cap": 768, "policy": "MIN", "hit": 0.6288, "GiB": 32.29, "evictions": 36970}
+{"cap": 1024, "policy": "LRU", "hit": 0.4496, "GiB": 47.91, "evictions": 54966}
+{"cap": 1024, "policy": "LFU", "hit": 0.4958, "GiB": 44.03, "evictions": 50230}
+{"cap": 1024, "policy": "hybrid", "hit": 0.4578, "GiB": 47.21, "evictions": 54119}
+{"cap": 1024, "policy": "layer", "hit": 0.4154, "GiB": 50.99, "evictions": 58458}
+{"cap": 1024, "policy": "hot", "hit": 0.4552, "GiB": 47.5, "evictions": 54378}
+{"cap": 1024, "policy": "adaptive", "hit": 0.4683, "GiB": 46.29, "evictions": 53047}
+{"cap": 1024, "policy": "prefetch", "hit": 0.3419, "GiB": 109.06, "evictions": 126302}
+{"cap": 1024, "policy": "MIN", "hit": 0.699, "GiB": 26.22, "evictions": 29525}

@@ -1,0 +1,3 @@
+{"tag": "runs", "ttft": 2.659, "n": 123, "decode": 8.986, "tps": 13.69, "read_mib": 7860.8, "peak_mib": 2557, "swap": 0.0, "passed": 3, "total": 3, "same": false}
+{"tag": "merge", "ttft": 2.739, "n": 169, "decode": 13.291, "tps": 12.72, "read_mib": 15090.6, "peak_mib": 2559, "swap": 0.0, "passed": 3, "total": 3, "same": false}
+{"tag": "balanced", "ttft": 2.676, "n": 128, "decode": 11.298, "tps": 11.33, "read_mib": 14047.4, "peak_mib": 2559, "swap": 0.0, "passed": 5, "total": 5, "same": true}

@@ -1,0 +1,15 @@
+general.architecture qwen4exp
+qwen4exp.context_length 1048576
+tokenizer.ggml.model gpt2
+tokenizer.ggml.pre qwen4
+tokenizer.ggml.tokens 248320
+tokenizer.chat_template {#- Qwen4 Jinja chat template for compatibility only. D
+qwen4exp.block_count 41
+blk.0.ffn_down_exps.weight [512, 2048, 256] 17
+blk.0.ffn_gate_exps.weight [2048, 512, 256] 16
+blk.15.ffn_down_exps.weight [512, 2048, 256] 22
+blk.40.ffn_down_exps.weight [512, 2048, 256] 12
+911 Counter({('other', 0): 335, ('other', 8): 190, ('other', 23): 145, ('expert', 17): 45, ('expert', 22): 45, ('other', 21): 38, ('expert', 16): 30, ('other', 30): 27, ('other', 13): 26, ('other', 12): 17, ('other', 14): 10, ('expert', 12): 3})
+per_layer_token_embd.weight [128, 160003584] 20
+1 Counter({('other', 20): 1})
+56376690560 912

@@ -1,0 +1,52 @@
+health 3384 1798488283 fast 2 918.06 3736048  58.5 2734144608 264023392256 0
+health 3514 1798489287 fast 2 910.06 2465264  85.6 2757225920 144263888896 0
+context-32768
+0.01.071.564 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+6.25.378.993 I slot print_timing: id  0 | task 0 | prompt eval time =  380190.35 ms / 32791 tokens (   11.59 ms per token,    86.25 tokens per second)
+6.25.378.997 I slot print_timing: id  0 | task 0 |        eval time =    3118.15 ms /    19 tokens (  173.23 ms per token,     5.77 tokens per second)
+context-65536
+0.01.220.797 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+kv-disk-64k
+0.01.767.233 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+10.41.448.737 I slot print_timing: id  0 | task 0 | prompt eval time =  625567.49 ms / 65559 tokens (    9.54 ms per token,   104.80 tokens per second)
+10.41.448.743 I slot print_timing: id  0 | task 0 |        eval time =    5385.98 ms /    19 tokens (  299.22 ms per token,     3.34 tokens per second)
+speed-1536-run
+Resource gate (2, 950.06)
+history-dcbf609b5c/initial-engine
+0.01.607.099 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.02.006.892 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+2.59.469.412 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  12589, progress = 0.99, t = 173.46 s / 72.58 tokens per second
+history-a6a3001fb7/resume-engine
+0.03.036.194 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.03.618.840 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+1.56.959.733 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   4522, progress = 0.97, t = 108.77 s / 41.57 tokens per second
+history-a13957f582/implementation
+{"step": 1, "handoff": true, "tools": 2, "tool_results": 0, "cache": false, "bytes": 16565}
+{"step": 2, "handoff": false, "tools": 2, "tool_results": 0, "cache": true, "bytes": 12706}
+{"step": 3, "handoff": true, "tools": 2, "tool_results": 0, "cache": true, "bytes": 14485}
+{"step": 4, "handoff": false, "tools": 2, "tool_results": 1, "cache": true, "bytes": 12714}
+{"step": 5, "handoff": true, "tools": 2, "tool_results": 1, "cache": true, "bytes": 14493}
+dsh: INVALID_REQUEST: 400 <!DOCTYPE HTML>
+speed-cache512-1798485935/engine
+0.00.061.342 I cmn  common_param: system_info: n_threads = 4 (n_threads_batch = 4) / 10 | MTL : EMBED_LIBRARY = 1 | CPU : NEON = 1 | ARM_FMA = 1 | DOTPROD = 1 | LLAMAFILE = 1 | ACCELERATE = 1 | REPACK = 1 | 
+0.00.194.651 I load_tensors:         MTL0 model buffer size =     0.00 MiB
+0.00.195.748 I llama_kv_cache:       MTL0 KV buffer size =     0.00 MiB
+0.00.195.765 I llama_memory_recurrent:       MTL0 RS buffer size =     0.00 MiB
+0.00.195.829 I llama_kv_cache:       MTL0 KV buffer size =     0.00 MiB
+0.00.195.935 I impl:       MTL0 MoE cache size =   508.02 MiB for 9000.00 MiB of host experts, 0% of the misses on the CPU
+0.00.201.449 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.00.215.824 I sched_reserve:       MTL0 compute buffer size =   103.34 MiB
+0.00.400.386 I llama_kv_cache:       MTL0 KV buffer size =   320.00 MiB
+0.00.403.572 I llama_memory_recurrent:       MTL0 RS buffer size =    63.09 MiB
+0.00.408.054 I llama_kv_cache:       MTL0 KV buffer size =    80.00 MiB
+0.00.436.471 I moe_cache_reader: reading the uploaded experts with direct I/O, 8 threads, 32 pinned slots of 2 MiB per device
+0.00.436.501 I impl:       MTL0 MoE cache size =   508.02 MiB for 9000.00 MiB of host experts, 0% of the misses on the CPU
+0.00.441.869 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.00.595.972 I sched_reserve:       MTL0 compute buffer size =   168.33 MiB
+0.16.794.217 I slot print_timing: id  0 | task 0 | prompt eval time =    3216.14 ms /    59 tokens (   54.51 ms per token,    18.34 tokens per second)
+0.16.794.218 I slot print_timing: id  0 | task 0 |        eval time =   12590.45 ms /   124 tokens (  102.36 ms per token,     9.77 tokens per second)
+0.36.390.029 I slot print_timing: id  0 | task 127 | prompt eval time =    2376.59 ms /    67 tokens (   35.47 ms per token,    28.19 tokens per second)
+0.36.390.031 I slot print_timing: id  0 | task 127 |        eval time =   17060.77 ms /   170 tokens (  100.95 ms per token,     9.91 tokens per second)
+0.51.436.587 I slot print_timing: id  0 | task 300 | prompt eval time =    2321.78 ms /    58 tokens (   40.03 ms per token,    24.98 tokens per second)
+0.51.436.589 I slot print_timing: id  0 | task 300 |        eval time =   12570.02 ms /   129 tokens (   98.20 ms per token,    10.18 tokens per second)
+0.51.583.545 D ~llama_context:       MTL0 compute buffer size is 168.3341 MiB, matches expectation of 168.3341 MiB

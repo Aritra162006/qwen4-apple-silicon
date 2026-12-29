@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 213" role="img"><title>Expert lookups at 32K</title><rect width="800" height="213" rx="16" fill="#f5f8fc"/><g font-family="Arial,sans-serif" fill="#142c43">
+<text x="26" y="36" font-size="22" font-weight="700" fill="#142c43">Expert lookups at 32K</text>
+<text x="26" y="61" font-size="14" font-weight="400" fill="#44637e">Lookups during 256 intervals   /   zero baseline</text>
+<text x="26" y="99" font-size="16" font-weight="400" fill="#142c43">Hits</text>
+<rect x="192" y="82" width="118.30" height="22" rx="4" fill="#3168a1"/>
+<text x="320.2980392156863" y="99" font-size="16" font-weight="700" fill="#142c43">15,083</text>
+<text x="26" y="141" font-size="16" font-weight="400" fill="#142c43">Misses</text>
+<rect x="192" y="124" width="333.70" height="22" rx="4" fill="#00776c"/>
+<text x="535.7019607843138" y="141" font-size="16" font-weight="700" fill="#142c43">42,547</text>
+<text x="26" y="194" font-size="15" font-weight="400" fill="#864418">26.2% hit rate · measured lookups, distinct from simulated replacement policies.</text>
+</g></svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 297" role="img"><title>Matched Metal transfer batches</title><rect width="800" height="297" rx="16" fill="#f5f8fc"/><g font-family="Arial,sans-serif" fill="#142c43">
+<text x="26" y="36" font-size="22" font-weight="700" fill="#142c43">Matched Metal transfer batches</text>
+<text x="26" y="61" font-size="14" font-weight="400" fill="#44637e">Median ms per 512 pieces   /   zero baseline</text>
+<text x="26" y="99" font-size="16" font-weight="400" fill="#142c43">Generic</text>
+<rect x="192" y="82" width="452.00" height="22" rx="4" fill="#3168a1"/>
+<text x="654.0" y="99" font-size="16" font-weight="700" fill="#142c43">128.11</text>
+<text x="26" y="141" font-size="16" font-weight="400" fill="#142c43">Reusable</text>
+<rect x="192" y="124" width="327.01" height="22" rx="4" fill="#3168a1"/>
+<text x="529.011131372047" y="141" font-size="16" font-weight="700" fill="#142c43">92.68</text>
+<text x="26" y="183" font-size="16" font-weight="400" fill="#142c43">Batches of 16</text>
+<rect x="192" y="166" width="297.83" height="22" rx="4" fill="#3168a1"/>
+<text x="499.82524526487356" y="183" font-size="16" font-weight="700" fill="#142c43">84.41</text>
+<text x="26" y="225" font-size="16" font-weight="400" fill="#142c43">Direct shared</text>
+<rect x="192" y="208" width="190.64" height="22" rx="4" fill="#00776c"/>
+<text x="392.63832408060796" y="225" font-size="16" font-weight="700" fill="#142c43">54.03</text>
+<text x="26" y="278" font-size="15" font-weight="400" fill="#864418">Four rotating trials per mode · real bytes, synthetic routing · excludes model compute.</text>
+</g></svg>

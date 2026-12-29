@@ -1,0 +1,17 @@
+configuration,status,short_tps,8K_tps,16K_tps,32K_tps,64K_tps,32K_prefill,64K_prefill,32K_TTFT,64K_TTFT,peak_footprint_MiB,process_read_MiB_interval,lookup_hit_pct,correctness,stability,production_eligible,transfer_ms
+Historical baseline,MEASURED,5.81,,,,,,,,,,,,JS 11/11,untested,no,
+Historical optimized,MEASURED,17.01,,,,,,,,,,,,JS 11/11,untested,no,
+Historical single best,MEASURED,17.38,,,,,,,,,,,,unknown,untested,no,
+Audit 512 MiB,MEASURED,9.43,9.76,8.69,8.38,ABORTED,47.6,,691.31,,1924,141.28,26.2,32K recall,64K pressure,no,
+B1 clean,MEASURED,7.66,,,,,,,,,1894,137.55,,recall,single,no,128.11
+B3 v1,REJECTED,6.04,,,,,,,,,,,,failed,untested,no,
+Reusable Metal buffers,MEASURED micro only,,,,,,,,,,,,,sample exact,untested,no,92.68
+Batched Metal transfers,MEASURED micro only,,,,,,,,,,,,,sample exact,untested,no,84.41
+Completion-driven staging,UNTESTED runtime,,,,,,,,,,,,,unknown,untested,no,
+Exact expert reuse,UNTESTED runtime,,,,,,,,,,,,,unknown,untested,no,
+Contiguous expert reads,UNTESTED runtime,,,,,,,,,,,,,unknown,untested,no,
+Request-aware caching,SIMULATED priors only,,,,,,,,,,,,,unknown,untested,no,
+Lossless compression,REJECTED,,,,,,,,,,,,,180 exact sample encodings,untested,no,
+Optimized speculative decoding,UNTESTED,,,,,,,,,,,,,unknown,untested,no,
+Optimized prefill,UNTESTED,,,,,,,,,,,,,unknown,untested,no,
+B6 direct combined,ABORTED live,,,,,,,,,,,,,sample exact,pressure 2,no,54.03

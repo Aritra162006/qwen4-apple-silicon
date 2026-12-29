@@ -1,0 +1,21 @@
+# Local Qwen4 audit
+
+32K measured 8.38 t/s. 64K and endurance stopped under pressure. Production unchanged. [Handoff](HANDOFF.md) · [Runs](matrix.md) · [Checkpoint](AUDIT-STATE.md)
+
+- [00 Executive Summary](00-EXECUTIVE-SUMMARY.md)
+- [01 System Architecture](01-SYSTEM-ARCHITECTURE.md)
+- [02 Hardware Baseline](02-HARDWARE-BASELINE.md)
+- [03 Per Token Profiling](03-PER-TOKEN-PROFILING.md)
+- [04 Thread Scaling](04-THREAD-SCALING.md)
+- [05 Memory Budget](05-MEMORY-BUDGET.md)
+- [06 Expert Cache Analysis](06-EXPERT-CACHE-ANALYSIS.md)
+- [07 Metal Runtime Audit](07-METAL-RUNTIME-AUDIT.md)
+- [08 Context Scaling](08-CONTEXT-SCALING.md)
+- [09 Compaction Root Cause](09-COMPACTION-ROOT-CAUSE.md)
+- [10 Recovery Validation](10-RECOVERY-VALIDATION.md)
+- [11 Stability Report](11-STABILITY-REPORT.md)
+- [12 Real Project Validation](12-REAL-PROJECT-VALIDATION.md)
+- [13 Performance Feasibility](13-PERFORMANCE-FEASIBILITY.md)
+- [14 Optimization Results](14-OPTIMIZATION-RESULTS.md)
+- [15 Remaining Blockers](15-REMAINING-BLOCKERS.md)
+- [16 Reproduction Guide](16-REPRODUCTION-GUIDE.md)
