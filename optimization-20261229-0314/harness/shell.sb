@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath (param "PROJECT")) (literal "/dev/null"))
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read* (subpath (param "PROJECT")) (subpath (param "NODE")))
+(allow file-read-metadata)
