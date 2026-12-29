@@ -1,0 +1,26 @@
+{
+  "id": "oracomputing/Qwen4-35B-A3B-Ora-GGUF",
+  "sha": "9ec7eff2ded6ad0ed4b62ed43c0de63f1065e07b",
+  "siblings": [
+    {
+      "rfilename": "Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf",
+      "blobId": "37b1a32ba18ffdcb65098e351e10e9dae160e496",
+      "size": 11868602656,
+      "lfs": {
+        "sha256": "76d60580d7a213024e579e729b12a2d9405ed359b08aa3073ef8094617738558",
+        "size": 11868602656,
+        "pointerSize": 136
+      }
+    },
+    {
+      "rfilename": "Qwen4-35B-A3B-Ora-2.6bpw-00002-of-00002.gguf",
+      "blobId": "d07a191ed24f98cdb0e28a92d46696ef5ffbcfa3",
+      "size": 11520258240,
+      "lfs": {
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "size": 11520258240,
+        "pointerSize": 136
+      }
+    }
+  ]
+}

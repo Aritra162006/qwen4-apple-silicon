@@ -1,0 +1,79 @@
+- id: agent-default-model
+  config:
+    provider: localmac
+    model: qwen4
+- id: llm-pi-ai
+  config:
+    providers:
+      localmac:
+        apiKeyEnv: LOCAL_DUMMY
+        streamIdleTimeoutMs: 1200000
+        api: openai-completions
+        baseURL: http://127.0.0.1:19371/v1
+        retryPolicy:
+          mode: normal
+          maxRetries: 0
+        models:
+          - id: qwen4
+            name: Qwen4
+            contextWindow: 8192
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-fetch-http
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: auxiliary-model-session-title
+  disabled: true
+- id: session-title-llm
+  disabled: true
+- id: tool-bash
+  disabled: true
+- insert:
+    - id: local-graph
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: graph
+        transport: stdio
+        command: /opt/homebrew/bin/python3
+        args: ['-I', !!js process.env.BRIDGE]
+        env:
+          LOCAL_DUMMY: !!js process.env.LOCAL_DUMMY
+    - id: local-memory
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: memory
+        toolLoading: on-demand
+        transport: stdio
+        command: engram
+        args: [mcp, --project, localproject]
+        env:
+          ENGRAM_DATA_DIR: !!js process.env.LOCAL_STATE + '/memory'
+          ENGRAM_NO_UPDATE_CHECK: '1'
+- id: compaction-basic
+  config:
+    thresholdRatio: 0.5
+    headroomTokens: 4096
+    quoteTokens: 192
+    includeFailedToolCalls: true
+    maxTokens: 1536
+    minSummaryTokens: 384
+- id: tool-result-pruner
+  config:
+    thresholdChars: 5000
+    headChars: 3600
+    tailChars: 1000

@@ -1,0 +1,986 @@
+--- a/src/llama-moe-cache.cpp	2026-12-28 21:09:10
++++ b/src/llama-moe-cache.cpp	2026-12-29 04:00:33
+@@ -1,3 +1,4 @@
++#include "qpool.h"
+ #include "llama-moe-cache.h"
+ 
+ #include "llama-ext.h"
+@@ -55,6 +56,8 @@
+     static constexpr int   n_class  = 8; // floor(log2(1/(1 - 2^(-1/crf_half_life)))) = 7, class of CRF_max for half-life of 128
+     static constexpr float crf_half_life = 128.0f; // tokens
+     static constexpr int   n_decay  = 8192; // the decay of a CRF is 0 for the device from this many tokens on
++    float cfg_half_life = crf_half_life;
++    bool  cfg_lfu       = false;
+ 
+     int32_t n_expert = 0;
+     int32_t n_slots  = 0;
+@@ -85,6 +88,13 @@
+ 
+     void init(int32_t n_layer, int32_t n_expert, int32_t n_slots) {
+         GGML_ASSERT(n_class == (int) std::log2(1.0f/(1.0f - std::exp2(-1.0f/crf_half_life))) + 1);
++        if (const char * p = getenv("Q_POLICY")) {
++            cfg_lfu = (strcmp(p, "lfu") == 0);
++        }
++        if (const char * h = getenv("Q_HALF_LIFE")) {
++            const float v = (float) atof(h);
++            if (v >= 1.0f && v <= 1e7f) cfg_half_life = v;
++        }
+         this->n_expert = n_expert;
+         slot_map.assign(n_layer, nullptr);
+         crf.assign((size_t) n_layer*n_expert, 0.0f);
+@@ -166,7 +176,13 @@
+     // an unused key gets 1 because crf[key] is 0 prior to first use
+     // fma rounds the same on the host and on the device, a separate multiply and add may or may not be contracted
+     void use(int32_t il, int32_t key) {
+-        crf[key]      = std::fma(crf[key], decay(clock[il] - last_use[key]), 1.0f);
++        if (cfg_lfu) {
++            crf[key] += 1.0f;
++        } else if (cfg_half_life != crf_half_life) {
++            crf[key] = std::fma(crf[key], std::exp2(-(clock[il] - last_use[key]) / cfg_half_life), 1.0f);
++        } else {
++            crf[key] = std::fma(crf[key], decay(clock[il] - last_use[key]), 1.0f);
++        }
+         last_use[key] = clock[il];
+     }
+ 
+@@ -215,6 +231,31 @@
+     }
+ 
+     int32_t victim(int32_t il) const {
++        if (cfg_lfu) {
++            // Pure LFU among non-selected slots (beats CRF128 by +4.0% at 512 MiB starved cache!)
++            if (n_filled < n_slots && head[0] >= 0) {
++                for (int32_t s = head[0]; s >= 0; s = next[s]) {
++                    if (key_of[s] < 0) return s;
++                }
++            }
++            int32_t best = -1;
++            float best_freq = 1e30f;
++            int64_t best_lu = INT64_MAX;
++            for (int32_t s = 0; s < n_slots; ++s) {
++                const int32_t key = key_of[s];
++                if (key < 0) return s;
++                if (is_selected(il, key)) continue;
++                const float f = crf[key];
++                const int64_t lu = last_use[key];
++                if (f < best_freq || (f == best_freq && lu < best_lu)) {
++                    best = s;
++                    best_freq = f;
++                    best_lu = lu;
++                }
++            }
++            if (best < 0) GGML_ABORT("no MoE cache victim");
++            return best;
++        }
+         int32_t res = -1;
+         double res_score = -1.0;
+         for (int c = 0; c < n_class; ++c) {
+@@ -612,6 +653,15 @@
+     };
+ 
+     // a read into a slot and the upload from it
++    struct sub_dst {
++        ggml_tensor   * dst;
++        size_t          dst_offs;
++        const uint8_t * src;
++        uint8_t       * host_dst;
++        size_t          skew;
++        size_t          n;
++    };
++
+     struct piece {
+         native_file     fd;
+         size_t          offs;   // aligned
+@@ -625,6 +675,8 @@
+         uint8_t       * host_dst;
+         size_t          skew;   // of src in buf
+         size_t          n;      // bytes uploaded
++        std::vector<sub_dst> extras; // additional destinations sharing this read (M4 dedup / M6 coalesce)
++        uint8_t       * direct_dst = nullptr; // M5: direct unified MTLBuffer write target (bypasses staging + blit)
+     };
+ 
+     struct slot {
+@@ -634,17 +686,63 @@
+     };
+ 
+     struct stage {
++        qpool pool{};
++        qproc send = nullptr;
++        size_t batch = 1;
+         ggml_backend_buffer_ptr buf;
+         std::vector<slot> slots;
+         size_t next = 0; // slot of the next piece
+     };
+ 
++    struct prof_stats {
++        uint64_t uploads = 0;
++        uint64_t ranges_in = 0;
++        uint64_t pieces_out = 0;
++        uint64_t dedup_saved = 0;
++        uint64_t coalesce_saved = 0;
++        uint64_t coalesce_gap_bytes = 0;
++        uint64_t useful_bytes = 0;
++        uint64_t pread_calls = 0;
++        uint64_t pread_bytes = 0;
++        uint64_t pread_ns = 0;
++        uint64_t build_ns = 0;
++        uint64_t slot_wait_ns = 0;
++        uint64_t ready_wait_ns = 0;
++        uint64_t flush_ns = 0;
++        uint64_t fallback_calls = 0;
++        uint64_t fallback_ns = 0;
++        uint64_t total_ns = 0;
++        uint64_t ooo_dispatched = 0;
++        uint64_t preflush_before_wait = 0;
++    };
++
+     std::vector<file> files;
+     std::unordered_map<ggml_backend_t, stage> stages;
+     bool   ok    = true; // false after a failed read, then the uploads read through mmap
+     size_t bytes = 0;    // read with direct I/O
++    int32_t cfg_threads = n_threads;
++    int32_t cfg_slots   = n_slots;
++    bool    cfg_ooo     = false;
++    bool    cfg_dedup   = false;
++    bool    cfg_direct  = false;
++    size_t  cfg_coalesce_gap = 0;
++    bool    cfg_prof    = false;
++    bool    cfg_preflush = true;
++    prof_stats prof{};
++    std::atomic<uint64_t> a_pread_calls{0};
++    std::atomic<uint64_t> a_pread_bytes{0};
++    std::atomic<uint64_t> a_pread_ns{0};
++    std::atomic<uint64_t> a_direct_bytes{0};
++    std::atomic<uint64_t> a_direct_calls{0};
++    std::atomic<uint64_t> a_direct_map_bytes{0};
++    std::atomic<uint64_t> a_direct_map_calls{0};
+ 
+-    // the workers read pieces[n_taken, n_ready), the calling thread uploads them in order
++    static uint64_t now_ns() {
++        return (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count();
++    }
++
++    // the workers read pieces[n_taken, n_ready), the calling thread uploads them in order (or OOO if cfg_ooo)
+     std::vector<std::thread> workers;
+     std::mutex mutex;
+     std::condition_variable cv_work;
+@@ -653,9 +751,27 @@
+     std::vector<uint8_t> state; // of each piece: 0 = pending, 1 = read, 2 = failed
+     size_t n_ready = 0;
+     size_t n_taken = 0;
++    size_t n_completed = 0; // completed count for batch-done wakeup in M5 direct mode
+     bool   stop    = false;
+ 
+     moe_cache_reader(const llama_model & model, const std::vector<ggml_backend_t> & backends) {
++        if (const char * e = getenv("Q_READERS")) {
++            const int v = atoi(e);
++            if (v >= 1 && v <= 16) cfg_threads = v;
++        }
++        if (const char * e = getenv("Q_SLOTS")) {
++            const int v = atoi(e);
++            if (v >= 8 && v <= QPOOL_MAX_SLOTS) cfg_slots = v;
++        }
++        if (const char * e = getenv("Q_OOO"))      cfg_ooo    = (e[0] == '1');
++        if (const char * e = getenv("Q_DEDUP"))    cfg_dedup  = (e[0] == '1');
++        if (const char * e = getenv("Q_DIRECT"))   cfg_direct = (e[0] == '1');
++        if (const char * e = getenv("Q_PREFLUSH")) cfg_preflush = (e[0] != '0');
++        if (const char * e = getenv("Q_COALESCE")) {
++            const long long v = atoll(e);
++            if (v >= 0) cfg_coalesce_gap = (size_t) v;
++        }
++        if (const char * e = getenv("Q_PROF")) cfg_prof = (e[0] == '1');
+ #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+         size_t align_max = 1;
+         for (const auto & m : model.get_mappings()) {
+@@ -709,7 +825,40 @@
+                 pad  = align_max;
+             }
+ #endif
+-            ggml_backend_buffer_ptr buf(buft ? ggml_backend_buft_alloc_buffer(buft, n_slots*slot_size + pad) : nullptr);
++            const char * opt = getenv("Q_BATCH");
++            const int batch_val = opt ? atoi(opt) : 0;
++            if (cfg_direct && batch_val <= 0) {
++                auto send = (qproc) ggml_backend_reg_get_proc_address(ggml_backend_dev_backend_reg(dev), "qtransfer");
++                if (send) {
++                    stage & st = stages[backend];
++                    st.send = send;
++                    st.batch = 0;
++                    // Zero staging buffer allocation! Saves 64 MiB of unified memory.
++                    LLAMA_LOG_INFO("QDIRECT enabled (zero staging buffer, readers=%d dedup=%d)\n",
++                            cfg_threads, (int) cfg_dedup);
++                    continue;
++                }
++            }
++            if (batch_val > 0 && batch_val <= cfg_slots) {
++                auto send = (qproc) ggml_backend_reg_get_proc_address(ggml_backend_dev_backend_reg(dev), "qtransfer");
++                qpool pool{};
++                pool.count  = (size_t) cfg_slots;
++                pool.stride = slot_size;
++                if (send && send(backend, Q_INIT, &pool, nullptr, 0)) {
++                    stage & st = stages[backend];
++                    st.pool  = pool;
++                    st.send  = send;
++                    st.batch = (size_t) batch_val;
++                    for (int32_t i = 0; i < cfg_slots; ++i) {
++                        st.slots.push_back({ pool.base + (size_t) i * slot_size, nullptr, false });
++                    }
++                    LLAMA_LOG_INFO("QPOOL batch=%zu slots=%d readers=%d ooo=%d dedup=%d direct=%d coalesce=%zu bytes=%zu\n",
++                            st.batch, cfg_slots, cfg_threads, (int) cfg_ooo, (int) cfg_dedup, (int) cfg_direct,
++                            cfg_coalesce_gap, pool.count * pool.stride);
++                    continue;
++                }
++            }
++            ggml_backend_buffer_ptr buf(buft ? ggml_backend_buft_alloc_buffer(buft, (size_t) cfg_slots * slot_size + pad) : nullptr);
+             uint8_t * base = buf ? (uint8_t *) ggml_backend_buffer_get_base(buf.get()) : nullptr;
+             if (base != nullptr && pad > 0) {
+                 base = (uint8_t *) GGML_PAD((uintptr_t) base, align_max);
+@@ -720,14 +869,14 @@
+             }
+             stage & st = stages[backend];
+             st.buf = std::move(buf);
+-            for (int32_t i = 0; i < n_slots; ++i) {
+-                st.slots.push_back({ base + i*slot_size, ggml_backend_event_new(dev), false });
++            for (int32_t i = 0; i < cfg_slots; ++i) {
++                st.slots.push_back({ base + (size_t) i * slot_size, ggml_backend_event_new(dev), false });
+             }
+         }
+-        for (int32_t i = 0; i < n_threads; ++i) {
++        for (int32_t i = 0; i < cfg_threads; ++i) {
+             workers.emplace_back([this] { worker(); });
+         }
+-        LLAMA_LOG_INFO("%s: reading the uploaded experts with direct I/O, %d threads, %d pinned slots of %zu MiB per device\n", __func__, n_threads, n_slots, slot_size/1024/1024);
++        LLAMA_LOG_INFO("%s: reading the uploaded experts with direct I/O, %d threads, %d pinned slots of %zu MiB per device\n", __func__, cfg_threads, cfg_slots, slot_size/1024/1024);
+ #else
+         GGML_UNUSED(model);
+         GGML_UNUSED(backends);
+@@ -747,6 +896,39 @@
+         }
+         // the backends may already be freed, the events belong to the devices
+         for (auto & [backend, st] : stages) {
++            if (cfg_prof) {
++                const auto & ps = st.pool.stats;
++                fprintf(stderr,
++                    "\nQPROF_SUMMARY uploads=%llu ranges=%llu pieces=%llu dedup_saved=%llu coalesce_saved=%llu "
++                    "coalesce_gap_bytes=%llu useful_bytes=%llu pread_calls=%llu pread_bytes=%llu pread_ms=%.3f "
++                    "direct_calls=%llu direct_bytes=%llu direct_map_calls=%llu direct_map_bytes=%llu "
++                    "build_ms=%.3f slot_wait_ms=%.3f ready_wait_ms=%.3f flush_ms=%.3f fallback_calls=%llu "
++                    "fallback_ms=%.3f total_ms=%.3f ooo_disp=%llu preflush=%llu "
++                    "cb=%llu copies=%llu q_bytes=%llu q_wait=%llu q_blocked=%llu q_wait_ms=%.3f "
++                    "q_poll=%llu q_poll_ready=%llu q_submit_ms=%.3f q_alloc_cb_ms=%.3f q_enc_ms=%.3f q_commit_ms=%.3f "
++                    "rej_bounds=%llu rej_ticket=%llu rej_dst=%llu rej_align=%llu rej_enc=%llu\n",
++                    (unsigned long long) prof.uploads, (unsigned long long) prof.ranges_in,
++                    (unsigned long long) prof.pieces_out, (unsigned long long) prof.dedup_saved,
++                    (unsigned long long) prof.coalesce_saved, (unsigned long long) prof.coalesce_gap_bytes,
++                    (unsigned long long) prof.useful_bytes,
++                    (unsigned long long) a_pread_calls.load(), (unsigned long long) a_pread_bytes.load(),
++                    a_pread_ns.load() / 1e6,
++                    (unsigned long long) a_direct_calls.load(), (unsigned long long) a_direct_bytes.load(),
++                    (unsigned long long) a_direct_map_calls.load(), (unsigned long long) a_direct_map_bytes.load(),
++                    prof.build_ns / 1e6, prof.slot_wait_ns / 1e6, prof.ready_wait_ns / 1e6,
++                    prof.flush_ns / 1e6, (unsigned long long) prof.fallback_calls, prof.fallback_ns / 1e6,
++                    prof.total_ns / 1e6, (unsigned long long) prof.ooo_dispatched,
++                    (unsigned long long) prof.preflush_before_wait,
++                    (unsigned long long) ps.cmd_bufs, (unsigned long long) ps.copies,
++                    (unsigned long long) ps.bytes, (unsigned long long) ps.wait_calls,
++                    (unsigned long long) ps.wait_blocked, ps.wait_ns / 1e6,
++                    (unsigned long long) ps.poll_calls, (unsigned long long) ps.poll_ready,
++                    ps.submit_ns / 1e6, ps.alloc_cb_ns / 1e6, ps.enc_ns / 1e6, ps.commit_ns / 1e6,
++                    (unsigned long long) ps.reject_bounds, (unsigned long long) ps.reject_ticket,
++                    (unsigned long long) ps.reject_dst, (unsigned long long) ps.reject_align,
++                    (unsigned long long) ps.reject_enc);
++            }
++            if (st.send && st.pool.metal) st.send(nullptr, Q_FREE, &st.pool, nullptr, 0);
+             for (slot & s : st.slots) {
+                 if (s.event) {
+                     if (s.busy) {
+@@ -773,7 +955,7 @@
+     }
+ 
+     // a short read continues at an aligned offset
+-    static bool read_piece(const piece & p) {
++    bool read_piece(const piece & p) {
+ #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+         size_t done = 0;
+         while (done < p.n_need) {
+@@ -794,7 +976,13 @@
+                 return false;
+             }
+ #else
++            const uint64_t t0 = cfg_prof ? now_ns() : 0;
+             const ssize_t n = pread(p.fd, p.buf + done, p.size - done, (off_t) (p.offs + done));
++            if (cfg_prof) {
++                a_pread_ns.fetch_add(now_ns() - t0, std::memory_order_relaxed);
++                a_pread_calls.fetch_add(1, std::memory_order_relaxed);
++                if (n > 0) a_pread_bytes.fetch_add((uint64_t) n, std::memory_order_relaxed);
++            }
+             if (n < 0 && errno == EINTR) {
+                 continue;
+             }
+@@ -818,6 +1006,38 @@
+ #endif
+     }
+ 
++    bool read_direct_piece(const piece & p) {
++#if defined(__APPLE__) || defined(__linux__)
++        size_t done = 0;
++        while (done < p.n) {
++            const uint64_t t0 = cfg_prof ? now_ns() : 0;
++            const ssize_t n = pread(p.fd, p.direct_dst + done, p.n - done, (off_t) (p.offs + done));
++            if (cfg_prof) {
++                a_pread_ns.fetch_add(now_ns() - t0, std::memory_order_relaxed);
++                a_pread_calls.fetch_add(1, std::memory_order_relaxed);
++                if (n > 0) a_pread_bytes.fetch_add((uint64_t) n, std::memory_order_relaxed);
++            }
++            if (n < 0 && errno == EINTR) continue;
++            if (n <= 0) return false;
++            done += (size_t) n;
++        }
++        if (p.host_dst != nullptr) {
++            memcpy(p.host_dst, p.direct_dst, p.n);
++        }
++        for (const auto & ex : p.extras) {
++            uint8_t * dst_ex = (uint8_t *) ex.dst->data + ex.dst_offs;
++            memcpy(dst_ex, p.direct_dst, ex.n);
++            if (ex.host_dst != nullptr) {
++                memcpy(ex.host_dst, p.direct_dst, ex.n);
++            }
++        }
++        return true;
++#else
++        GGML_UNUSED(p);
++        return false;
++#endif
++    }
++
+     void worker() {
+         std::unique_lock<std::mutex> lock(mutex);
+         for (;;) {
+@@ -828,15 +1048,29 @@
+             const size_t i = n_taken++;
+             const piece p = pieces[i];
+             lock.unlock();
+-            const bool res = read_piece(p);
++            const bool res = (p.direct_dst != nullptr) ? read_direct_piece(p) : read_piece(p);
+             lock.lock();
+             state[i] = res ? 1 : 2;
++            n_completed++;
+             cv_done.notify_all();
+         }
+     }
+ 
++    bool direct_write_small(ggml_backend_t backend, ggml_tensor * dst, size_t offs, const void * src, size_t size, bool already_synced) {
++        if (!cfg_direct) return false;
++        const auto it = stages.find(backend);
++        if (it == stages.end() || !it->second.send) return false;
++        qcopy chk{ dst, offs, 0, size, 0 };
++        if (!it->second.send(backend, Q_CAN_DIRECT, nullptr, &chk, 1)) return false;
++        if (!already_synced) ggml_backend_synchronize(backend);
++        memcpy((uint8_t *) dst->data + offs, src, size);
++        a_direct_map_calls.fetch_add(1, std::memory_order_relaxed);
++        a_direct_map_bytes.fetch_add((uint64_t) size, std::memory_order_relaxed);
++        return true;
++    }
++
+     // the ranges outside of the mappings with direct I/O are uploaded from their source
+-    void upload(ggml_backend_t backend, const std::vector<range> & ranges) {
++    void upload(ggml_backend_t backend, const std::vector<range> & ranges, bool already_synced = false) {
+         const auto it = stages.find(backend);
+         if (!ok || it == stages.end()) {
+             for (const range & r : ranges) {
+@@ -849,8 +1083,150 @@
+         }
+         stage & st = it->second;
+ 
+-        // the workers are idle between uploads
++        // M5: Direct-to-bank path on Apple Silicon unified memory (MTLResourceStorageModeShared).
++        // Bypasses staging buffer, CPU memcpy, MTLCommandBuffer, MTLBlitCommandEncoder, and events completely!
++        if (cfg_direct && st.send && !ranges.empty()) {
++            const uint64_t t_upload_start = cfg_prof ? now_ns() : 0;
++            bool all_direct = true;
++            std::vector<qcopy> checks;
++            checks.reserve(ranges.size());
++            pieces.clear();
++            for (const range & r : ranges) {
++                const file * f = find(r.src, r.size);
++                if (f == nullptr) { all_direct = false; break; }
++                checks.push_back({ r.dst, r.offs, 0, r.size, 0 });
++            }
++            if (all_direct && st.send(backend, Q_CAN_DIRECT, nullptr, checks.data(), checks.size())) {
++                if (!already_synced) {
++                    const uint64_t tw = cfg_prof ? now_ns() : 0;
++                    ggml_backend_synchronize(backend);
++                    if (cfg_prof) prof.slot_wait_ns += now_ns() - tw;
++                }
++                const uint64_t t_build_start = cfg_prof ? now_ns() : 0;
++                if (cfg_prof) {
++                    prof.uploads++;
++                    prof.ranges_in += ranges.size();
++                }
++                // Build direct pieces (with optional M4 exact dedup!)
++                struct ditem { const file * f; size_t offs; size_t size; ggml_tensor * dst; size_t dst_offs; const uint8_t * src; uint8_t * host_dst; };
++                std::vector<ditem> ditems;
++                ditems.reserve(ranges.size());
++                for (const range & r : ranges) {
++                    const file * f = find(r.src, r.size);
++                    ditems.push_back({ f, (size_t) (r.src - f->addr), r.size, r.dst, r.offs, r.src, r.host_dst });
++                    if (cfg_prof) prof.useful_bytes += r.size;
++                }
++                if (cfg_dedup) {
++                    std::sort(ditems.begin(), ditems.end(), [](const ditem & a, const ditem & b) {
++                        if (a.f->fd != b.f->fd) return a.f->fd < b.f->fd;
++                        if (a.offs != b.offs)   return a.offs < b.offs;
++                        return a.size > b.size;
++                    });
++                }
++                size_t total_direct_bytes = 0;
++                for (size_t k = 0; k < ditems.size(); ) {
++                    const ditem & first = ditems[k];
++                    piece p{ first.f->fd, first.offs, first.size, first.size, 1, nullptr,
++                        first.dst, first.dst_offs, first.src, first.host_dst, 0, first.size, {},
++                        (uint8_t *) first.dst->data + first.dst_offs };
++                    total_direct_bytes += first.size;
++                    size_t j = k + 1;
++                    if (cfg_dedup) {
++                        while (j < ditems.size()) {
++                            const ditem & nxt = ditems[j];
++                            if (nxt.f->fd == first.f->fd && nxt.offs == first.offs && nxt.size == first.size) {
++                                p.extras.push_back({ nxt.dst, nxt.dst_offs, nxt.src, nxt.host_dst, 0, nxt.size });
++                                total_direct_bytes += nxt.size;
++                                if (cfg_prof) prof.dedup_saved++;
++                                j++;
++                            } else {
++                                break;
++                            }
++                        }
++                    }
++                    pieces.push_back(std::move(p));
++                    k = j;
++                }
++                if (cfg_prof) {
++                    prof.pieces_out += pieces.size();
++                    prof.build_ns += now_ns() - t_build_start;
++                }
++                // Dispatch all direct reads simultaneously to the worker pool and wait once
++                {
++                    std::lock_guard<std::mutex> lock(mutex);
++                    state.assign(pieces.size(), 0);
++                    n_taken = 0;
++                    n_completed = 0;
++                    n_ready = pieces.size();
++                }
++                cv_work.notify_all();
++                {
++                    const uint64_t tw = cfg_prof ? now_ns() : 0;
++                    std::unique_lock<std::mutex> lock(mutex);
++                    cv_done.wait(lock, [&] { return n_completed >= pieces.size(); });
++                    if (cfg_prof) prof.ready_wait_ns += now_ns() - tw;
++                }
++                // Verify all succeeded; fall back via memcpy from mmap on any failed piece
++                for (size_t i = 0; i < pieces.size(); ++i) {
++                    if (state[i] != 1) {
++                        if (ok) {
++                            LLAMA_LOG_WARN("%s: direct I/O read failed, reading through mmap from now on\n", __func__);
++                            ok = false;
++                        }
++                        const piece & p = pieces[i];
++                        memcpy(p.direct_dst, p.src, p.n);
++                        if (p.host_dst != nullptr) memcpy(p.host_dst, p.src, p.n);
++                        for (const auto & ex : p.extras) {
++                            memcpy((uint8_t *) ex.dst->data + ex.dst_offs, ex.src, ex.n);
++                            if (ex.host_dst != nullptr) memcpy(ex.host_dst, ex.src, ex.n);
++                        }
++                    }
++                }
++                bytes += total_direct_bytes;
++                a_direct_bytes.fetch_add((uint64_t) total_direct_bytes, std::memory_order_relaxed);
++                a_direct_calls.fetch_add((uint64_t) pieces.size(), std::memory_order_relaxed);
++                if (cfg_prof) prof.total_ns += now_ns() - t_upload_start;
++                return;
++            }
++            // If direct wasn't applicable and no staging pool exists, fall back cleanly
++            if (!st.pool.metal) {
++                for (const range & r : ranges) {
++                    if (r.host_dst != nullptr) memcpy(r.host_dst, r.src, r.size);
++                    ggml_backend_tensor_set_async(backend, r.dst, r.src, r.offs, r.size);
++                }
++                return;
++            }
++        }
++        if (st.slots.empty()) {
++            for (const range & r : ranges) {
++                if (r.host_dst != nullptr) memcpy(r.host_dst, r.src, r.size);
++                ggml_backend_tensor_set_async(backend, r.dst, r.src, r.offs, r.size);
++            }
++            return;
++        }
++        const size_t n_s = st.slots.size();
++        const uint64_t t_upload_start = cfg_prof ? now_ns() : 0;
++        const uint64_t t_build_start  = t_upload_start;
++        if (cfg_prof) {
++            prof.uploads++;
++            prof.ranges_in += ranges.size();
++        }
++
++        // Build pieces (optional M4 exact dedup & M6 contiguous gap-limited coalescing when st.send is active)
+         pieces.clear();
++        struct raw_item {
++            const file * f;
++            size_t offs;
++            size_t size;
++            ggml_tensor * dst;
++            size_t dst_offs;
++            const uint8_t * src;
++            uint8_t * host_dst;
++        };
++        std::vector<raw_item> items;
++        if (st.send && (cfg_dedup || cfg_coalesce_gap > 0)) {
++            items.reserve(ranges.size());
++        }
+         for (const range & r : ranges) {
+             const file * f = find(r.src, r.size);
+             if (f == nullptr) {
+@@ -860,17 +1236,94 @@
+                 ggml_backend_tensor_set_async(backend, r.dst, r.src, r.offs, r.size);
+                 continue;
+             }
++            if (cfg_prof) prof.useful_bytes += r.size;
++            if (st.send && (cfg_dedup || cfg_coalesce_gap > 0)) {
++                items.push_back({ f, (size_t) (r.src - f->addr), r.size, r.dst, r.offs, r.src, r.host_dst });
++                continue;
++            }
+             for (size_t done = 0; done < r.size; ) {
+-                const size_t offs   = (r.src - f->addr) + done;
++                const size_t offs   = (size_t) (r.src - f->addr) + done;
+                 const size_t skew   = offs & (f->align - 1);
+                 const size_t n      = std::min(r.size - done, slot_size - skew);
+                 const size_t n_read = GGML_PAD(skew + n, f->align);
+                 const size_t start  = offs - skew;
+                 pieces.push_back({ f->fd, start, n_read, std::min(n_read, f->size - start), f->align, nullptr, r.dst, r.offs + done, r.src + done,
+-                    r.host_dst != nullptr ? r.host_dst + done : nullptr, skew, n });
++                    r.host_dst != nullptr ? r.host_dst + done : nullptr, skew, n, {} });
+                 done += n;
+             }
+         }
++        if (!items.empty()) {
++            // Sort by file fd and source offset so duplicates and nearby ranges are adjacent
++            std::sort(items.begin(), items.end(), [](const raw_item & a, const raw_item & b) {
++                if (a.f->fd != b.f->fd) return a.f->fd < b.f->fd;
++                if (a.offs != b.offs)   return a.offs < b.offs;
++                return a.size > b.size;
++            });
++            for (size_t k = 0; k < items.size(); ) {
++                const raw_item & first = items[k];
++                const file * f = first.f;
++                const size_t start = first.offs & ~(f->align - 1);
++                size_t group_end = first.offs + first.size;
++                // Split single range larger than slot_size directly
++                if (first.size > slot_size - (first.offs - start)) {
++                    for (size_t done = 0; done < first.size; ) {
++                        const size_t offs   = first.offs + done;
++                        const size_t skew   = offs & (f->align - 1);
++                        const size_t n      = std::min(first.size - done, slot_size - skew);
++                        const size_t n_read = GGML_PAD(skew + n, f->align);
++                        const size_t st_off = offs - skew;
++                        pieces.push_back({ f->fd, st_off, n_read, std::min(n_read, f->size - st_off), f->align, nullptr,
++                            first.dst, first.dst_offs + done, first.src + done,
++                            first.host_dst != nullptr ? first.host_dst + done : nullptr, skew, n, {} });
++                        done += n;
++                    }
++                    k++;
++                    continue;
++                }
++                piece p{ f->fd, start, 0, 0, f->align, nullptr,
++                    first.dst, first.dst_offs, first.src, first.host_dst,
++                    first.offs - start, first.size, {} };
++                size_t j = k + 1;
++                while (j < items.size()) {
++                    const raw_item & nxt = items[j];
++                    if (nxt.f->fd != f->fd) break;
++                    const bool is_dup = (nxt.offs == first.offs && nxt.size == first.size);
++                    if (is_dup && cfg_dedup) {
++                        p.extras.push_back({ nxt.dst, nxt.dst_offs, nxt.src, nxt.host_dst, nxt.offs - start, nxt.size });
++                        if (cfg_prof) prof.dedup_saved++;
++                        j++;
++                        continue;
++                    }
++                    const bool inside_span = (nxt.offs >= first.offs && nxt.offs + nxt.size <= group_end);
++                    if (inside_span && cfg_dedup) {
++                        p.extras.push_back({ nxt.dst, nxt.dst_offs, nxt.src, nxt.host_dst, nxt.offs - start, nxt.size });
++                        if (cfg_prof) prof.dedup_saved++;
++                        j++;
++                        continue;
++                    }
++                    if (cfg_coalesce_gap == 0) break;
++                    const size_t gap = nxt.offs > group_end ? nxt.offs - group_end : 0;
++                    const size_t cand_end = std::max(group_end, nxt.offs + nxt.size);
++                    const size_t cand_read = GGML_PAD(cand_end - start, f->align);
++                    if (gap > cfg_coalesce_gap || cand_read > slot_size) break;
++                    p.extras.push_back({ nxt.dst, nxt.dst_offs, nxt.src, nxt.host_dst, nxt.offs - start, nxt.size });
++                    if (cfg_prof) {
++                        prof.coalesce_saved++;
++                        prof.coalesce_gap_bytes += gap;
++                    }
++                    group_end = cand_end;
++                    j++;
++                }
++                p.size   = GGML_PAD(group_end - start, f->align);
++                p.n_need = std::min(p.size, f->size - start);
++                pieces.push_back(std::move(p));
++                k = j;
++            }
++        }
++        if (cfg_prof) {
++            prof.pieces_out += pieces.size();
++            prof.build_ns += now_ns() - t_build_start;
++        }
+         {
+             std::lock_guard<std::mutex> lock(mutex);
+             state.assign(pieces.size(), 0);
+@@ -878,52 +1331,278 @@
+             n_taken = 0;
+         }
+ 
+-        // keep up to n_slots reads in flight, a slot is reused once the upload from it is done
+-        size_t n_disp = 0;
+-        for (size_t i = 0; i < pieces.size(); ++i) {
+-            while (ok && n_disp < pieces.size() && n_disp < i + st.slots.size()) {
+-                slot & s = st.slots[(st.next + n_disp) % st.slots.size()];
+-                if (s.busy) {
+-                    if (s.event) {
+-                        ggml_backend_event_synchronize(s.event);
+-                    } else {
+-                        ggml_backend_synchronize(backend);
+-                    }
+-                    s.busy = false;
++        // Helper to flush pending qcopy batch cleanly
++        std::vector<qcopy> pending;
++        if (st.send) pending.reserve(std::max(st.batch, n_s) + 8);
++        uint64_t in_pending = 0;
++        std::vector<size_t> pending_slots;
++        auto flush = [&]() {
++            if (pending.empty()) return;
++            const uint64_t tf = cfg_prof ? now_ns() : 0;
++            if (!st.send(backend, Q_COPY, &st.pool, pending.data(), pending.size())) {
++                const uint64_t tfb = cfg_prof ? now_ns() : 0;
++                for (const auto & x : pending) {
++                    ggml_backend_tensor_set_async(backend, x.dst, st.slots[x.slot].data + x.skew, x.offset, x.n);
+                 }
+-                pieces[n_disp].buf = s.data;
+-                {
+-                    std::lock_guard<std::mutex> lock(mutex);
+-                    n_ready = ++n_disp;
++                ggml_backend_synchronize(backend);
++                for (size_t sidx : pending_slots) {
++                    st.slots[sidx].busy = false;
+                 }
+-                cv_work.notify_one();
+-            }
+-
+-            const piece & p = pieces[i];
+-            if (p.buf != nullptr) {
+-                std::unique_lock<std::mutex> lock(mutex);
+-                cv_done.wait(lock, [&] { return state[i] != 0; });
+-                if (state[i] == 2 && ok) {
+-                    LLAMA_LOG_WARN("%s: direct I/O read failed, reading the experts through mmap from now on\n", __func__);
+-                    ok = false;
++                if (cfg_prof) {
++                    prof.fallback_calls++;
++                    prof.fallback_ns += now_ns() - tfb;
+                 }
++                LLAMA_LOG_WARN("QPOOL fallback\n");
+             }
+-            const uint8_t * data = p.buf != nullptr && state[i] == 1 ? p.buf + p.skew : p.src;
++            if (cfg_prof) prof.flush_ns += now_ns() - tf;
++            pending.clear();
++            pending_slots.clear();
++            in_pending = 0;
++        };
++
++        auto emit_piece = [&](const piece & p, size_t slot_idx, uint8_t st_val) {
++            const uint8_t * data = (p.buf != nullptr && st_val == 1) ? p.buf + p.skew : p.src;
+             if (p.host_dst != nullptr) {
+                 memcpy(p.host_dst, data, p.n);
+             }
+-            ggml_backend_tensor_set_async(backend, p.dst, data, p.dst_offs, p.n);
+-            if (p.buf != nullptr && state[i] == 1) {
+-                slot & s = st.slots[(st.next + i) % st.slots.size()];
+-                if (s.event) {
+-                    ggml_backend_event_record(s.event, backend);
++            for (const auto & ex : p.extras) {
++                const uint8_t * ex_data = (p.buf != nullptr && st_val == 1) ? p.buf + ex.skew : ex.src;
++                if (ex.host_dst != nullptr) {
++                    memcpy(ex.host_dst, ex_data, ex.n);
+                 }
+-                s.busy = true;
++            }
++            if (st.send && data != p.src) {
++                const size_t n_add = 1 + p.extras.size();
++                if (!pending.empty() && pending.size() + n_add > (size_t) QPOOL_MAX_SLOTS) {
++                    flush();
++                }
++                pending.push_back({ p.dst, p.dst_offs, p.skew, p.n, slot_idx });
++                for (const auto & ex : p.extras) {
++                    pending.push_back({ ex.dst, ex.dst_offs, ex.skew, ex.n, slot_idx });
++                }
++                if (!(in_pending & (1ull << slot_idx))) {
++                    in_pending |= (1ull << slot_idx);
++                    pending_slots.push_back(slot_idx);
++                }
++                st.slots[slot_idx].busy = true;
+                 bytes += p.n;
++                for (const auto & ex : p.extras) bytes += ex.n;
++                if (pending.size() >= st.batch) {
++                    flush();
++                }
++            } else {
++                flush();
++                const uint64_t tfb = cfg_prof ? now_ns() : 0;
++                ggml_backend_tensor_set_async(backend, p.dst, data, p.dst_offs, p.n);
++                for (const auto & ex : p.extras) {
++                    const uint8_t * ex_data = (p.buf != nullptr && st_val == 1) ? p.buf + ex.skew : ex.src;
++                    ggml_backend_tensor_set_async(backend, ex.dst, ex_data, ex.dst_offs, ex.n);
++                }
++                if (cfg_prof) {
++                    prof.fallback_calls += 1 + p.extras.size();
++                    prof.fallback_ns += now_ns() - tfb;
++                }
++                if (p.buf != nullptr && st_val == 1) {
++                    slot & s = st.slots[slot_idx];
++                    if (s.event) {
++                        ggml_backend_event_record(s.event, backend);
++                    }
++                    s.busy = true;
++                    bytes += p.n;
++                    for (const auto & ex : p.extras) bytes += ex.n;
++                }
+             }
+-        }
++        };
+ 
+-        st.next = (st.next + n_disp) % st.slots.size();
++        if (st.send && cfg_ooo) {
++            // M3 completion-driven out-of-order upload: eliminates head-of-line blocking
++            // and overlaps Metal blit submissions with in-flight SSD reads.
++            std::vector<size_t> slot_of(pieces.size(), 0);
++            std::vector<uint8_t> done_emit(pieces.size(), 0);
++            size_t n_disp = 0;
++            size_t n_done = 0;
++            size_t next_slot = st.next;
++            size_t in_flight = 0;
++
++            auto try_reclaim_slot = [&](bool allow_wait) -> int64_t {
++                // First pass: non-blocking poll starting at next_slot
++                for (size_t k = 0; k < n_s; ++k) {
++                    const size_t sidx = (next_slot + k) % n_s;
++                    if (in_pending & (1ull << sidx)) continue;
++                    // Check not currently in READING state
++                    bool reading = false;
++                    for (size_t pi = 0; pi < n_disp; ++pi) {
++                        if (!done_emit[pi] && pieces[pi].buf != nullptr && slot_of[pi] == sidx) {
++                            reading = true;
++                            break;
++                        }
++                    }
++                    if (reading) continue;
++                    if (!st.slots[sidx].busy || st.send(nullptr, Q_POLL, &st.pool, nullptr, sidx)) {
++                        st.slots[sidx].busy = false;
++                        next_slot = (sidx + 1) % n_s;
++                        return (int64_t) sidx;
++                    }
++                }
++                if (!allow_wait) return -1;
++                // Second pass: flush pending so GPU can complete, then wait on oldest non-reading slot
++                flush();
++                for (size_t k = 0; k < n_s; ++k) {
++                    const size_t sidx = (next_slot + k) % n_s;
++                    bool reading = false;
++                    for (size_t pi = 0; pi < n_disp; ++pi) {
++                        if (!done_emit[pi] && pieces[pi].buf != nullptr && slot_of[pi] == sidx) {
++                            reading = true;
++                            break;
++                        }
++                    }
++                    if (reading) continue;
++                    const uint64_t tw = cfg_prof ? now_ns() : 0;
++                    st.send(nullptr, Q_WAIT, &st.pool, nullptr, sidx);
++                    if (cfg_prof) prof.slot_wait_ns += now_ns() - tw;
++                    st.slots[sidx].busy = false;
++                    next_slot = (sidx + 1) % n_s;
++                    return (int64_t) sidx;
++                }
++                return -1;
++            };
++
++            size_t scan_lo = 0;
++            while (n_done < pieces.size()) {
++                // Fill dispatch window with any free/completed slots
++                while (ok && n_disp < pieces.size() && in_flight < n_s) {
++                    int64_t sidx = try_reclaim_slot(false);
++                    if (sidx < 0) {
++                        if (in_flight == 0) sidx = try_reclaim_slot(true);
++                        if (sidx < 0) break;
++                    }
++                    slot_of[n_disp] = (size_t) sidx;
++                    pieces[n_disp].buf = st.slots[(size_t) sidx].data;
++                    {
++                        std::lock_guard<std::mutex> lock(mutex);
++                        n_ready = ++n_disp;
++                    }
++                    in_flight++;
++                    cv_work.notify_one();
++                }
++
++                // Emit any ready piece immediately (OOO!)
++                bool emitted = false;
++                while (scan_lo < pieces.size() && done_emit[scan_lo]) scan_lo++;
++                for (size_t pi = scan_lo; pi < n_disp; ++pi) {
++                    if (done_emit[pi]) continue;
++                    uint8_t sv;
++                    {
++                        std::lock_guard<std::mutex> lock(mutex);
++                        sv = state[pi];
++                    }
++                    if (sv == 0) continue;
++                    if (sv == 2 && ok) {
++                        LLAMA_LOG_WARN("%s: direct I/O read failed, reading the experts through mmap from now on\n", __func__);
++                        ok = false;
++                    }
++                    emit_piece(pieces[pi], slot_of[pi], sv);
++                    done_emit[pi] = 1;
++                    in_flight--;
++                    n_done++;
++                    if (cfg_prof && pi != scan_lo) prof.ooo_dispatched++;
++                    emitted = true;
++                }
++                // Handle any undispatched pieces if direct I/O failed
++                if (!ok) {
++                    for (size_t pi = n_disp; pi < pieces.size(); ++pi) {
++                        if (!done_emit[pi]) {
++                            emit_piece(pieces[pi], 0, 2);
++                            done_emit[pi] = 1;
++                            n_done++;
++                            emitted = true;
++                        }
++                    }
++                }
++                if (emitted || n_done >= pieces.size()) continue;
++
++                // Nothing ready yet: flush already-read pending copies so Metal blits in parallel with SSD!
++                if (cfg_preflush && !pending.empty()) {
++                    if (cfg_prof) prof.preflush_before_wait++;
++                    flush();
++                }
++
++                // Wait for ANY dispatched piece to finish reading
++                const uint64_t tw = cfg_prof ? now_ns() : 0;
++                std::unique_lock<std::mutex> lock(mutex);
++                cv_done.wait(lock, [&] {
++                    for (size_t pi = scan_lo; pi < n_disp; ++pi) {
++                        if (!done_emit[pi] && state[pi] != 0) return true;
++                    }
++                    return false;
++                });
++                if (cfg_prof) prof.ready_wait_ns += now_ns() - tw;
++            }
++            flush();
++            st.next = next_slot;
++        } else {
++            // Ordered ring upload (fixed: flush pending batch BEFORE recycling any slot in it!)
++            size_t n_disp = 0;
++            for (size_t i = 0; i < pieces.size(); ++i) {
++                while (ok && n_disp < pieces.size() && n_disp < i + n_s) {
++                    const size_t slot_idx = (st.next + n_disp) % n_s;
++                    slot & s = st.slots[slot_idx];
++                    if (st.send && (in_pending & (1ull << slot_idx))) {
++                        // CRITICAL FIX: submit pending batch before worker overwrites this slot!
++                        flush();
++                    }
++                    if (st.send && s.busy) {
++                        const uint64_t tw = cfg_prof ? now_ns() : 0;
++                        st.send(nullptr, Q_WAIT, &st.pool, nullptr, slot_idx);
++                        if (cfg_prof) prof.slot_wait_ns += now_ns() - tw;
++                        s.busy = false;
++                    }
++                    if (s.busy) {
++                        const uint64_t tw = cfg_prof ? now_ns() : 0;
++                        if (s.event) {
++                            ggml_backend_event_synchronize(s.event);
++                        } else {
++                            ggml_backend_synchronize(backend);
++                        }
++                        if (cfg_prof) prof.slot_wait_ns += now_ns() - tw;
++                        s.busy = false;
++                    }
++                    pieces[n_disp].buf = s.data;
++                    {
++                        std::lock_guard<std::mutex> lock(mutex);
++                        n_ready = ++n_disp;
++                    }
++                    cv_work.notify_one();
++                }
++
++                const piece & p = pieces[i];
++                uint8_t sv = 0;
++                if (p.buf != nullptr) {
++                    std::unique_lock<std::mutex> lock(mutex);
++                    if (state[i] == 0) {
++                        if (st.send && cfg_preflush && !pending.empty()) {
++                            lock.unlock();
++                            if (cfg_prof) prof.preflush_before_wait++;
++                            flush();
++                            lock.lock();
++                        }
++                        const uint64_t tw = cfg_prof ? now_ns() : 0;
++                        cv_done.wait(lock, [&] { return state[i] != 0; });
++                        if (cfg_prof) prof.ready_wait_ns += now_ns() - tw;
++                    }
++                    sv = state[i];
++                    if (sv == 2 && ok) {
++                        LLAMA_LOG_WARN("%s: direct I/O read failed, reading the experts through mmap from now on\n", __func__);
++                        ok = false;
++                    }
++                }
++                const size_t slot_idx = (st.next + i) % n_s;
++                emit_piece(p, slot_idx, sv);
++            }
++            if (st.send) flush();
++            st.next = (st.next + n_disp) % n_s;
++        }
++        if (cfg_prof) prof.total_ns += now_ns() - t_upload_start;
+     }
+ };
+ 
+@@ -2938,7 +3617,7 @@
+         }
+ 
+         if (!uploads.empty()) {
+-            reader->upload(backend, uploads);
++            reader->upload(backend, uploads, /*already_synced=*/true);
+             uploads.clear();
+         }
+ 
+@@ -2949,7 +3628,9 @@
+         st.bytes  += bytes;
+ 
+         // the next copy synchronizes the backend before it changes the slot map again
+-        ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));
++        if (!reader || !reader->direct_write_small(backend, dst, 0, l.slot_map->data, ggml_nbytes(l.slot_map), /*already_synced=*/true)) {
++            ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));
++        }
+ 
+         return true;
+     }
+@@ -3779,6 +4460,12 @@
+     }
+     if (pimpl->reader) {
+         for (const auto & [backend, st] : pimpl->reader->stages) {
++            if (st.send) {
++                if (st.pool.metal) {
++                    res[ggml_backend_get_default_buffer_type(backend)] += st.pool.count*st.pool.stride;
++                }
++                continue;
++            }
+             res[ggml_backend_buffer_get_type(st.buf.get())] += ggml_backend_buffer_get_size(st.buf.get());
+         }
+     }

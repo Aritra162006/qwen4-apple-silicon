@@ -1,0 +1,181 @@
+diff -ruN source/llama.cpp-b13759/src/llama-context.cpp ../audit-20261229-0210/llama.cpp-b13759/src/llama-context.cpp
+--- source/llama.cpp-b13759/src/llama-context.cpp	2026-12-28 21:09:10
++++ ../audit-20261229-0210/llama.cpp-b13759/src/llama-context.cpp	2026-12-29 02:11:11
+@@ -1,3 +1,16 @@
++
++#include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++namespace qa {
++inline bool on=getenv("AUDIT_NS")!=nullptr;
++inline std::atomic<long long> v[16]{};
++inline long long now(){return on?std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count():0;}
++struct timer{int i;long long a=now();~timer(){if(on)v[i]+=now()-a;}};
++struct dump{long long a=now();~dump(){if(on){
++fprintf(stderr,"\nQANS %lld %lld",a,now());for(auto &x:v)fprintf(stderr," %lld",x.exchange(0));fprintf(stderr,"\n");}}};
++}
+ #include "llama-context.h"
+ 
+ #include "ggml.h"
+@@ -1390,7 +1403,7 @@
+             __func__, (t_end_us - t_start_us)/1000.0, ggml_backend_sched_get_n_copies(sched.get()));
+ }
+ 
+-void llama_context::synchronize() {
++void llama_context::synchronize() { qa::timer q{9};
+     if (!sched) {
+         return;
+     }
+diff -ruN source/llama.cpp-b13759/src/llama-moe-cache.cpp ../audit-20261229-0210/llama.cpp-b13759/src/llama-moe-cache.cpp
+--- source/llama.cpp-b13759/src/llama-moe-cache.cpp	2026-12-28 21:09:10
++++ ../audit-20261229-0210/llama.cpp-b13759/src/llama-moe-cache.cpp	2026-12-29 02:11:11
+@@ -1,3 +1,16 @@
++
++#include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++namespace qa {
++inline bool on=getenv("AUDIT_NS")!=nullptr;
++inline std::atomic<long long> v[16]{};
++inline long long now(){return on?std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count():0;}
++struct timer{int i;long long a=now();~timer(){if(on)v[i]+=now()-a;}};
++struct dump{long long a=now();~dump(){if(on){
++fprintf(stderr,"\nQANS %lld %lld",a,now());for(auto &x:v)fprintf(stderr," %lld",x.exchange(0));fprintf(stderr,"\n");}}};
++}
+ #include "llama-moe-cache.h"
+ 
+ #include "llama-ext.h"
+@@ -794,7 +807,7 @@
+                 return false;
+             }
+ #else
+-            const ssize_t n = pread(p.fd, p.buf + done, p.size - done, (off_t) (p.offs + done));
++            auto before_io=qa::now(); const ssize_t n = pread(p.fd, p.buf + done, p.size - done, (off_t) (p.offs + done)); if(qa::on){qa::v[1]+=qa::now()-before_io;qa::v[2]++;if(n>0)qa::v[3]+=n;}
+             if (n < 0 && errno == EINTR) {
+                 continue;
+             }
+@@ -836,7 +849,7 @@
+     }
+ 
+     // the ranges outside of the mappings with direct I/O are uploaded from their source
+-    void upload(ggml_backend_t backend, const std::vector<range> & ranges) {
++    void upload(ggml_backend_t backend, const std::vector<range> & ranges) { qa::timer qt{0};
+         const auto it = stages.find(backend);
+         if (!ok || it == stages.end()) {
+             for (const range & r : ranges) {
+@@ -902,7 +915,7 @@
+             const piece & p = pieces[i];
+             if (p.buf != nullptr) {
+                 std::unique_lock<std::mutex> lock(mutex);
+-                cv_done.wait(lock, [&] { return state[i] != 0; });
++                {qa::timer q{4};cv_done.wait(lock, [&] { return state[i] != 0; });}
+                 if (state[i] == 2 && ok) {
+                     LLAMA_LOG_WARN("%s: direct I/O read failed, reading the experts through mmap from now on\n", __func__);
+                     ok = false;
+@@ -912,7 +925,7 @@
+             if (p.host_dst != nullptr) {
+                 memcpy(p.host_dst, data, p.n);
+             }
+-            ggml_backend_tensor_set_async(backend, p.dst, data, p.dst_offs, p.n);
++            {qa::timer q{5};ggml_backend_tensor_set_async(backend, p.dst, data, p.dst_offs, p.n);}
+             if (p.buf != nullptr && state[i] == 1) {
+                 slot & s = st.slots[(st.next + i) % st.slots.size()];
+                 if (s.event) {
+@@ -2877,10 +2890,10 @@
+             return (size_t) (acc >> 16);
+         };
+         size_t n_hit = 0;
+-        if (!g.lru.plan(pil, ids.data(), ids.size(), n_tokens, n_used, n_zero, n_cpu, fills, cpu, n_hit)) {
++        auto qa_start=qa::now(); if (!g.lru.plan(pil, ids.data(), ids.size(), n_tokens, n_used, n_zero, n_cpu, fills, cpu, n_hit)) {
+             GGML_ABORT("the MoE cache is too small for the experts selected in layer %d", il);
+         }
+-        if (has_cpu) {
++        if(qa::on){qa::v[6]+=qa::now()-qa_start;qa::v[7]+=n_hit;qa::v[8]+=fills.size()+cpu.size();} if (has_cpu) {
+             int32_t * cpu_map = (int32_t *) l.cpu_map->data;
+             for (int32_t e : l.cpu_experts) {
+                 cpu_map[e] = -1;
+diff -ruN source/llama.cpp-b13759/tools/server/server-context.cpp ../audit-20261229-0210/llama.cpp-b13759/tools/server/server-context.cpp
+--- source/llama.cpp-b13759/tools/server/server-context.cpp	2026-12-28 21:09:10
++++ ../audit-20261229-0210/llama.cpp-b13759/tools/server/server-context.cpp	2026-12-29 02:11:11
+@@ -1,3 +1,16 @@
++
++#include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++namespace qa {
++inline bool on=getenv("AUDIT_NS")!=nullptr;
++inline std::atomic<long long> v[16]{};
++inline long long now(){return on?std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count():0;}
++struct timer{int i;long long a=now();~timer(){if(on)v[i]+=now()-a;}};
++struct dump{long long a=now();~dump(){if(on){
++fprintf(stderr,"\nQANS %lld %lld",a,now());for(auto &x:v)fprintf(stderr," %lld",x.exchange(0));fprintf(stderr,"\n");}}};
++}
+ #include "server-context.h"
+ #include <atomic>
+ #include <thread>
+@@ -3886,7 +3899,7 @@
+         return false;
+     }
+ 
+-    void update_slots() {
++    void update_slots() { qa::dump report;
+ #ifdef DEBUG_TIMINGS
+         static int64_t t_prev = 0;
+         int64_t t_start = ggml_time_us();
+@@ -3929,7 +3942,7 @@
+         }
+ 
+         try {
+-            scoped_timer t(t_pre_decode, n_pre_decode);
++            scoped_timer t(t_pre_decode, n_pre_decode); qa::timer qt{11};
+             pre_decode();
+         } catch (const std::exception & e) {
+             SRV_ERR("pre_decode() failed: %s\n", e.what());
+@@ -3981,7 +3994,7 @@
+         for (int32_t off = 0; off < batch.size(); off = off_next) {
+             const int32_t n_tokens = std::min(n_batch, batch.size() - off);
+             try {
+-                scoped_timer t(t_decode, n_decode);
++                scoped_timer t(t_decode, n_decode); qa::timer qt{12};
+                 // TODO @ngxson : maybe handle n_batch == 1 here instead of inside decode()
+ 
+                 batch.render(off, n_tokens);
+@@ -4007,7 +4020,7 @@
+             }
+ 
+             try {
+-                scoped_timer t(t_post_decode, n_post_decode);
++                scoped_timer t(t_post_decode, n_post_decode); qa::timer qt{13};
+                 post_decode(n_tokens, off);
+             } catch (const std::exception & e) {
+                 SRV_ERR("post_decode() failed: %s\n", e.what());
+@@ -4278,7 +4291,7 @@
+         // generate the actual drafts (if any)
+         if (!drafting.empty()) {
+             queue_tasks.yield_to_queue([&]() {
+-                common_speculative_draft(spec.get());
++                {qa::timer q{10};common_speculative_draft(spec.get());}
+             });
+         }
+ 
+@@ -5222,7 +5235,7 @@
+         if (spec) {
+             bool ok = true;
+             queue_tasks.yield_to_queue([&]() {
+-                ok = common_speculative_process(spec.get(), batch.view);
++                {qa::timer q{14};ok = common_speculative_process(spec.get(), batch.view);}
+             });
+ 
+             if (!ok) {
+@@ -5418,7 +5431,7 @@
+                 } else if (use_rejection) {
+                     accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q);
+                 } else {
+-                    accepted = common_sampler_sample_and_accept_n(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
++                    {qa::timer q{15};accepted = common_sampler_sample_and_accept_n(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);}
+                 }
+ 
+                 GGML_ASSERT(accepted.size() >= 1);

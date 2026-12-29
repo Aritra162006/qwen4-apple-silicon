@@ -1,0 +1,11 @@
+{
+  "tag_name": "metal-v0.2.1",
+  "assets": [
+    {
+      "name": "strata-metal-v0.2.1-macos-arm64-metal4.tar.gz",
+      "browser_download_url": "https://github.com/qoder3/Strata/releases/download/metal-v0.2.1/strata-metal-v0.2.1-macos-arm64-metal4.tar.gz",
+      "digest": "sha256:9258a57ecb6cf869248d8fc066cd4782406b63847cd85b8fe98a09aa884a1b31",
+      "size": 2824717
+    }
+  ]
+}

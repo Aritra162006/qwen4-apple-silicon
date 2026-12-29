@@ -1,0 +1,17 @@
+{
+  "tag_name": "v0.13.0",
+  "assets": [
+    {
+      "name": "codebase-memory-mcp-darwin-arm64.tar.gz",
+      "browser_download_url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-darwin-arm64.tar.gz",
+      "digest": "sha256:c4ec889c02b6d002173090ac12edd4e4070186b09375650bdf42336be63093ba",
+      "size": 51680428
+    },
+    {
+      "name": "codebase-memory-mcp-ui-darwin-arm64.tar.gz",
+      "browser_download_url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-ui-darwin-arm64.tar.gz",
+      "digest": "sha256:c4ec889c02b6d002173090ac12edd4e4070186b09375650bdf42336be63093ba",
+      "size": 51680428
+    }
+  ]
+}

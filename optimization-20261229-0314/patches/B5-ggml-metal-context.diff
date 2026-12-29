@@ -1,0 +1,185 @@
+--- a/ggml/src/ggml-metal/ggml-metal-context.m	2026-12-28 21:09:10
++++ b/ggml/src/ggml-metal/ggml-metal-context.m	2026-12-29 03:59:05
+@@ -848,4 +848,182 @@
+ 
+ void ggml_metal_capture_next_compute(ggml_metal_t ctx) {
+     ctx->capture_compute = 1;
++}
++
++// Single producer per reader. Tickets independently retain the submitted
++// command even if the context's external command list has been drained.
++#include <mach/mach_time.h>
++#include <unistd.h>
++static uint64_t qnow_ns(void) {
++    static mach_timebase_info_data_t tb = {0, 0};
++    if (tb.denom == 0) mach_timebase_info(&tb);
++    return (mach_absolute_time() * tb.numer) / tb.denom;
++}
++static bool qpoll_slot(struct qpool *p, size_t slot) {
++    GGML_ASSERT(slot < p->count);
++    id<MTLCommandBuffer> cb = (id)p->tickets[slot];
++    if (!cb) return true;
++    p->stats.poll_calls++;
++    if (cb.status == MTLCommandBufferStatusCompleted) {
++        [cb release];
++        p->tickets[slot] = NULL;
++        p->stats.poll_ready++;
++        return true;
++    }
++    return false;
++}
++static void qwait(struct qpool *p, size_t slot) {
++    GGML_ASSERT(slot < p->count);
++    id<MTLCommandBuffer> cb = (id)p->tickets[slot];
++    if (!cb) return;
++    p->stats.wait_calls++;
++    if (cb.status != MTLCommandBufferStatusCompleted) {
++        p->stats.wait_blocked++;
++        uint64_t t0 = qnow_ns();
++        [cb waitUntilCompleted];
++        p->stats.wait_ns += qnow_ns() - t0;
++    }
++    GGML_ASSERT(cb.status == MTLCommandBufferStatusCompleted);
++    [cb release];
++    p->tickets[slot] = NULL;
++}
++bool qmetal(ggml_metal_t ctx, enum qaction op, struct qpool *p, const struct qcopy *c, size_t n) {
++ @autoreleasepool {
++    if (op == Q_CAN_DIRECT) {
++        if (!c || n == 0) return false;
++        id<MTLDevice> dev_obj = ggml_metal_device_get_obj(ctx->dev);
++        for (size_t i = 0; i < n; i++) {
++            struct ggml_tensor * dt = c[i].dst;
++            if (!dt || !dt->data) return false;
++            ggml_backend_buffer_t buf = dt->view_src ? dt->view_src->buffer : dt->buffer;
++            if (!buf || !buf->context) return false;
++            struct ggml_metal_buffer_id bid = ggml_metal_get_buffer_id(dt);
++            if (!bid.metal) return false;
++            id<MTLBuffer> mb = (id<MTLBuffer>)bid.metal;
++            if (mb.device != dev_obj || mb.storageMode != MTLStorageModeShared || !mb.contents) return false;
++            uint8_t * expected_ptr = (uint8_t *)mb.contents + bid.offs;
++            if ((uint8_t *)dt->data != expected_ptr) return false;
++            if (c[i].offset > mb.length - bid.offs || c[i].n > mb.length - bid.offs - c[i].offset) return false;
++        }
++        return true;
++    }
++    if (!p) return false;
++    id<MTLBuffer> src = (id)p->metal;
++    if (op == Q_RESET_STATS) {
++        memset(&p->stats, 0, sizeof(p->stats));
++        return true;
++    }
++    if (op == Q_FREE) {
++        for (size_t i = 0; i < p->count; i++) qwait(p, i);
++        if (src) [src release];
++        p->metal = NULL;
++        p->base  = NULL;
++        return true;
++    }
++    if (op == Q_WAIT) { qwait(p, n); return true; }
++    if (op == Q_POLL) { return qpoll_slot(p, n); }
++    id<MTLDevice> device = ggml_metal_device_get_obj(ctx->dev);
++    if (op == Q_INIT) {
++        if (!p->count || p->count > QPOOL_MAX_SLOTS || !p->stride || p->stride > device.maxBufferLength / p->count) return false;
++        memset(p->tickets, 0, sizeof(p->tickets));
++        memset(&p->stats, 0, sizeof(p->stats));
++        src = [device newBufferWithLength:p->count * p->stride options:MTLResourceStorageModeShared];
++        if (!src || !src.contents || (uintptr_t)src.contents % sysconf(_SC_PAGESIZE)) { [src release]; return false; }
++        p->metal = src;
++        p->base  = src.contents;
++        return true;
++    }
++    if (op != Q_COPY || !src || src.device != device || !n || n > QPOOL_MAX_SLOTS) {
++        p->stats.reject_bounds++;
++        return false;
++    }
++    static int check_align4 = -1;
++    if (check_align4 < 0) {
++        const char * e = getenv("Q_ALIGN4");
++        check_align4 = (e && e[0] == '1') ? 1 : 0;
++    }
++    struct ggml_metal_buffer_id dst[QPOOL_MAX_SLOTS];
++    uint64_t slot_mask = 0;
++    for (size_t i = 0; i < n; i++) {
++        struct qcopy x = c[i];
++        if (x.slot >= p->count || x.skew >= p->stride || !x.n ||
++            x.n > p->stride - x.skew || x.offset >= ggml_nbytes(x.dst) || x.n > ggml_nbytes(x.dst) - x.offset) {
++            p->stats.reject_bounds++;
++            fprintf(stderr, "QPOOL reject bounds: i=%zu slot=%zu/%zu skew=%zu n=%zu stride=%zu off=%zu dst_nb=%zu\n",
++                    i, x.slot, p->count, x.skew, x.n, p->stride, x.offset, ggml_nbytes(x.dst));
++            return false;
++        }
++        if (p->tickets[x.slot]) {
++            p->stats.reject_ticket++;
++            fprintf(stderr, "QPOOL reject ticket busy: i=%zu slot=%zu\n", i, x.slot);
++            return false;
++        }
++        dst[i] = ggml_metal_get_buffer_id(x.dst);
++        if (!dst[i].metal || ((id<MTLBuffer>)dst[i].metal).device != device ||
++            dst[i].offs > ((id<MTLBuffer>)dst[i].metal).length ||
++            x.offset > ((id<MTLBuffer>)dst[i].metal).length - dst[i].offs ||
++            x.n > ((id<MTLBuffer>)dst[i].metal).length - dst[i].offs - x.offset) {
++            p->stats.reject_dst++;
++            fprintf(stderr, "QPOOL reject dst: i=%zu metal=%p offs=%zu x.off=%zu n=%zu len=%zu name=%s\n",
++                    i, dst[i].metal, dst[i].offs, x.offset, x.n,
++                    dst[i].metal ? (size_t)((id<MTLBuffer>)dst[i].metal).length : 0,
++                    x.dst->name);
++            return false;
++        }
++        if (check_align4 && ((x.skew | x.n | (dst[i].offs + x.offset)) & 3)) {
++            p->stats.reject_align++;
++            return false;
++        }
++        slot_mask |= (1ull << x.slot);
++    }
++    const bool log = getenv("Q_DETAIL") != NULL;
++    const bool prof = (getenv("Q_PROF") != NULL) || log;
++    uint64_t a = prof ? qnow_ns() : 0;
++    id<MTLCommandBuffer> cb = [(id<MTLCommandQueue>)ggml_metal_device_get_queue(ctx->dev) commandBuffer];
++    uint64_t b = prof ? qnow_ns() : 0;
++    id<MTLBlitCommandEncoder> enc = [cb blitCommandEncoder];
++    if (!enc) {
++        p->stats.reject_enc++;
++        return false;
++    }
++    uint64_t d = prof ? qnow_ns() : 0;
++    size_t bytes = 0;
++    for (size_t i = 0; i < n; i++) {
++        struct qcopy x = c[i];
++        [enc copyFromBuffer:src
++               sourceOffset:x.slot * p->stride + x.skew
++                   toBuffer:dst[i].metal
++          destinationOffset:dst[i].offs + x.offset
++                       size:x.n];
++        bytes += x.n;
++    }
++    [enc endEncoding];
++    uint64_t e = prof ? qnow_ns() : 0;
++    [cb commit];
++    uint64_t f = prof ? qnow_ns() : 0;
++    [ctx->cmd_bufs_ext addObject:cb];
++    ctx->cmd_buf_last = cb;
++    [cb retain];
++    // Retain once per unique slot referenced in this batch (supports coalesced/dedup multi-copy per slot)
++    for (size_t s = 0; s < p->count; s++) {
++        if (slot_mask & (1ull << s)) {
++            p->tickets[s] = [cb retain];
++        }
++    }
++    p->stats.cmd_bufs++;
++    p->stats.copies += n;
++    p->stats.bytes += bytes;
++    if (prof) {
++        uint64_t g = qnow_ns();
++        p->stats.alloc_cb_ns += b - a;
++        p->stats.enc_ns += e - d;
++        p->stats.commit_ns += f - e;
++        p->stats.submit_ns += g - a;
++        if (log) {
++            fprintf(stderr, "QBLIT %zu %zu %llu %llu %llu %llu %llu\n",
++                    n, bytes, b - a, d - b, e - d, f - e, g - f);
++        }
++    }
++    return true;
++ }
+ }
