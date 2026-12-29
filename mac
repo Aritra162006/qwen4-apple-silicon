@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export USER_HOME="$HOME"
+source ./env.sh
+case "${1:-status}" in
+fast) unset LOCAL_CONTEXT LOCAL_KV LOCAL_SMALL_BATCH; export LOCAL_OFFLINE=1; exec python3 runtime.py start fast;;
+speed-test) shift; exec python3 speed.py "$@";;
+start|stop|status) exec python3 runtime.py "${@:-status}";;
+prefs) shift; exec python3 notes.py "$@";;
+doctor) exec python3 diagnostics.py;;
+download) exec python3 weights.py;;
+scale) exec python3 scale.py;;
+reliability) exec python3 reliability.py;;
+test) python3 handoff_test.py; python3 memory_test.py >/dev/null; exec python3 integration.py;;
+compare) shift; exec python3 visual.py "$@";;
+compact-check) exec python3 compaction_check.py;;
+scene-check) exec python3 live_scene.py;;
+history-check) exec python3 live_history.py;;
+sync-check) exec python3 sync_check.py;;
+depth-check) shift; exec sandbox-exec -p '(version 1)(allow default)(deny network*)' work/packenv/bin/python depth_probe.py "$@";;
+draft-check) shift; exec sandbox-exec -p '(version 1)(allow default)(deny network*)' work/packenv/bin/python draft_probe.py "$@";;
+preview) shift; exec python3 preview.py "$@";;
+reason) shift; exec work/packenv/bin/python reasoning.py "$@";;
+contexts) shift; exec python3 context_ladder.py "$@";;
+benchmark) shift; exec python3 measure.py "$@";;
+*) exec python3 agent.py "$@";;
+esac
